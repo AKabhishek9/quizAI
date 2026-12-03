@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Flame, Star } from "lucide-react";
+import { PencilLine, Flame, Star } from "lucide-react";
 
 interface HeroRowProps {
   profile?: {
@@ -34,22 +34,21 @@ export function HeroRow({ profile, stats }: HeroRowProps) {
   const offset = C - (pct / 100) * C;
 
   return (
-    <div className="card-base flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
+    <div className="card-base flex flex-col gap-5 p-6 sm:p-8 md:flex-row md:flex-wrap md:items-center border-t-4 border-t-primary">
       {/* ── Left: Greeting + badges ── */}
       <div className="flex-1 min-w-0">
-        <h1 className="font-heading text-base font-bold tracking-tight text-foreground sm:text-lg leading-tight">
-          {greeting}, {firstName}{" "}
-          <span aria-hidden="true" className="inline-block">👋</span>
+        <h1 className="font-serif text-3xl tracking-tight text-foreground sm:text-4xl leading-tight">
+          {greeting}, {firstName}
         </h1>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Keep learning, keep growing.
+          Your practice dashboard
         </p>
         <div className="flex items-center gap-3 mt-2">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+          <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
             <Flame className="h-3 w-3" />
             {streak}d streak
           </span>
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+          <span className="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground">
             <Star className="h-3 w-3" />
             {xp.toLocaleString()} XP earned
           </span>
@@ -85,7 +84,7 @@ export function HeroRow({ profile, stats }: HeroRowProps) {
           </div>
 
           <div className="min-w-[120px]">
-            <p className="text-[11px] text-muted-foreground leading-none">
+            <p className="text-sm text-muted-foreground leading-none">
               {xpLeft} XP to next level
             </p>
             {/* XP bar */}
@@ -95,7 +94,7 @@ export function HeroRow({ profile, stats }: HeroRowProps) {
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <p className="text-[10px] tabular-nums text-muted-foreground mt-1">
+            <p className="text-xs tabular-nums text-muted-foreground mt-1">
               {xp.toLocaleString()} / {xpToNext.toLocaleString()} XP
             </p>
           </div>
@@ -107,16 +106,14 @@ export function HeroRow({ profile, stats }: HeroRowProps) {
         href="/quiz"
         className="group relative overflow-hidden flex items-center gap-3 rounded-xl bg-primary/10 border border-primary/20 px-4 py-3 transition-colors hover:bg-primary/15 shrink-0 cursor-pointer"
       >
-        {/* Shimmer reflection */}
-        <div className="absolute inset-0 -translate-x-[150%] bg-gradient-to-r from-transparent via-black/15 dark:via-white/40 to-transparent w-1/2 h-full skew-x-[-15deg] animate-shimmer-fast pointer-events-none" />
 
         <div className="min-w-0 relative z-10">
           <p className="text-sm font-semibold text-foreground leading-tight">Start Quiz</p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            Let&apos;s test your knowledge
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Choose a topic
           </p>
         </div>
-        <ArrowRight className="h-4 w-4 text-primary shrink-0 relative z-10 transition-transform group-hover:translate-x-0.5" />
+        <PencilLine className="h-4 w-4 text-primary shrink-0 relative z-10 transition-transform " />
       </Link>
     </div>
   );

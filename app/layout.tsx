@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { Toaster } from "sonner";
 import "./globals.css";
+import "./study.css";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
   },
   description:
     "Master any topic with AI-powered quizzes. Track your progress, identify weak areas, and level up your knowledge.",
+  robots: { index: false, follow: true },
   keywords: ["quiz", "learning", "AI", "education", "practice"],
   icons: {
     icon: "/logo.png",

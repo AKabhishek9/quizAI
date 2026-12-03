@@ -72,25 +72,25 @@
 
 :root {
   /* ─── Accent — Warm Amber (orange used ONLY as accent) ─── */
-  --primary: #b8742f;
-  --primary-hover: #c9823a;
+  --primary: #985420;
+  --primary-hover: #824412;
   --primary-foreground: #ffffff;
 
   /* ─── Base — clean light complement ─── */
-  --foreground: #0a0a0a;
-  --background: #ffffff;
+  --foreground: #1e3029;
+  --background: #fcfcf9;
 
   /* ─── Surfaces ─── */
-  --card: #fafafa;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
 
   /* ─── Secondary / Muted ─── */
-  --secondary: #f3f3f3;
+  --secondary: #f0f3ec;
   --secondary-foreground: #2a2a2a;
-  --muted: #f3f3f3;
-  --muted-foreground: #6b6b6b;
+  --muted: #f0f3ec;
+  --muted-foreground: #526357;
   --accent: #f0f0f0;
   --accent-foreground: #2a2a2a;
 
@@ -103,8 +103,8 @@
   --warning-foreground: #ffffff;
 
   /* ─── Borders / Inputs ─── */
-  --border: #ececec;
-  --input: #ececec;
+  --border: #d7ded4;
+  --input: #d7ded4;
   --ring: color-mix(in oklch, var(--primary), transparent 55%);
 
   /* ─── Sidebar (legacy tokens, retained for shared components) ─── */
@@ -114,7 +114,7 @@
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: #f0f0f0;
   --sidebar-accent-foreground: #2a2a2a;
-  --sidebar-border: #ececec;
+  --sidebar-border: #d7ded4;
   --sidebar-ring: var(--primary);
 
   /* ─── Shape ─── */
@@ -123,26 +123,26 @@
 
 .dark {
   /* ─── Accent — Warm Amber ─── */
-  --primary: #b8742f;
-  --primary-hover: #c9823a;
-  --primary-foreground: #ffffff;
+  --primary: #e6b17c;
+  --primary-hover: #f1c79d;
+  --primary-foreground: #282014;
 
   /* ─── Base — charcoal ─── */
   --foreground: #ffffff;
-  --background: #0a0a0a;
+  --background: #101a15;
 
   /* ─── Surfaces ─── */
-  --card: #111111;
+  --card: #17231c;
   --card-foreground: var(--foreground);
-  --popover: #141414;
+  --popover: #19261e;
   --popover-foreground: var(--foreground);
 
   /* ─── Secondary / Muted (surfaces above card) ─── */
-  --secondary: #1a1a1a;
+  --secondary: #202e25;
   --secondary-foreground: #ededed;
-  --muted: #1a1a1a;
-  --muted-foreground: #a0a0a0;
-  --accent: #1a1a1a;
+  --muted: #202e25;
+  --muted-foreground: #b4c2b7;
+  --accent: #202e25;
   --accent-foreground: #ededed;
 
   /* ─── Status (muted to fit charcoal) ─── */
@@ -154,15 +154,15 @@
   --warning-foreground: #0a0a0a;
 
   /* ─── Borders ─── */
-  --border: #242424;
-  --input: #242424;
+  --border: #354238;
+  --input: #354238;
   --ring: color-mix(in oklch, var(--primary), transparent 45%);
 
   /* ─── Sidebar (legacy tokens, retained for shared components) ─── */
   --sidebar: #0d0d0d;
   --sidebar-foreground: var(--foreground);
-  --sidebar-border: #242424;
-  --sidebar-accent: #1a1a1a;
+  --sidebar-border: #354238;
+  --sidebar-accent: #202e25;
   --sidebar-accent-foreground: #ededed;
 }
 
