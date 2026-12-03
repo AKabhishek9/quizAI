@@ -11,7 +11,6 @@ import { RecentActivity } from "@/components/dashboard/recent-activity";
 import { DailyQuizWidget } from "@/components/dashboard/daily-quiz-widget";
 import StatsSkeleton from "@/components/dashboard/stats-skeleton";
 import {
-  SkeletonChart,
   SkeletonCard,
 } from "@/components/shared/skeleton-loader";
 import { getUserDashboard } from "@/lib/api-client";
@@ -52,11 +51,11 @@ export default function DashboardPage() {
     if (isNetworkOrNew) {
       // Render an empty-state dashboard — don't block the user
       return (
-        <div className="flex flex-col gap-3">
+        <div className="learner-page">
           <HeroRow profile={undefined} stats={undefined} />
           <div className="p-5 rounded-xl border border-primary/20 bg-primary/5">
             <h3 className="text-sm font-semibold text-foreground mb-1 font-heading">
-              Welcome to QuizAI! 🎉
+              Your first session
             </h3>
             <p className="text-xs text-muted-foreground mb-3">
               Your account is ready. Take your first quiz to start tracking your progress.
@@ -67,9 +66,9 @@ export default function DashboardPage() {
               </Button>
             </Link>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] gap-3">
-            <div className="p-3 flex flex-col gap-2 card-base">
-              <h2 className="text-sm font-medium text-foreground font-heading">Performance Trend</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-5">
+            <div className="learner-panel flex min-w-0 flex-col gap-4">
+              <h2 className="panel-heading">Performance Trend</h2>
               <div className="h-[180px] flex items-center justify-center text-xs text-muted-foreground border border-dashed border-border/30 rounded-lg">
                 No data yet — complete a quiz to see your trend
               </div>
@@ -100,14 +99,14 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="learner-page">
       {/* ── Row 1 · Hero ── */}
       <HeroRow profile={profile} stats={stats} />
 
       {/* ── Row 1.5 · First-time user onboarding (hidden once they have quizzes) ── */}
       {stats && stats.totalQuizzes === 0 && (
         <div className="p-4 rounded-xl border border-primary/20 bg-primary/5">
-          <h3 className="text-sm font-semibold text-foreground mb-1 font-heading">Welcome to QuizAI!</h3>
+          <h3 className="text-sm font-semibold text-foreground mb-1 font-heading">Your first session</h3>
           <p className="text-xs text-muted-foreground mb-3">
             Take your first quiz to see stats, level progress, and performance trends.
           </p>
@@ -130,17 +129,17 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 4 · Chart (left) + Activity (right) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] gap-3">
-        <div className="p-3 flex flex-col gap-2 card-base">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-foreground font-heading">Performance Trend</h2>
-            <span className="text-[10px] font-semibold text-muted-foreground border border-border/20 bg-muted/20 rounded-md px-1.5 py-0.5">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-5">
+        <div className="learner-panel flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="panel-heading">Performance Trend</h2>
+            <span className="text-xs font-medium text-muted-foreground border border-border/20 bg-muted/20 rounded-md px-1.5 py-0.5">
               Last 10 sessions
             </span>
           </div>
           {isLoading ? (
             <div className="h-[180px] rounded-lg bg-muted/40 animate-pulse" />
-          ) : stats ? (
+          ) : stats?.weeklyScores?.length ? (
             <PerformanceChart data={stats.weeklyScores} />
           ) : (
             <div className="h-[180px] flex items-center justify-center text-xs text-muted-foreground border border-dashed border-border/30 rounded-lg">

@@ -57,15 +57,15 @@ export function QuizCompletedState({
         />
         <QuizCelebration show={accuracy >= 80} />
 
-        <div className="card-base p-6">
+        <div className="question-sheet">
           <div className="mb-4 mx-auto flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <Trophy className="h-5 w-5" />
           </div>
 
-          <h2 className="font-heading text-base font-semibold mb-1">Quest Complete!</h2>
+          <h1 className="question-title">Quest complete</h1>
           <div
             className={cn(
-              "stat-number text-4xl font-semibold tracking-tight mb-1.5",
+              "font-serif tabular-nums text-6xl tracking-tight mb-1.5",
               accuracy >= 80 ? "text-success" : accuracy >= 50 ? "text-warning" : "text-destructive"
             )}
           >
@@ -122,10 +122,10 @@ export function QuizCompletedState({
       animate={{ opacity: 1, scale: 1 }}
       className="max-w-3xl mx-auto text-center py-16"
     >
-      <div className="card-base p-6">
+      <div className="question-sheet">
         <div
           className={cn(
-            "stat-number text-4xl font-semibold tracking-tight mb-1",
+            "font-serif tabular-nums text-6xl tracking-tight mb-1",
                 accuracy >= 80 ? "text-success" : accuracy >= 50 ? "text-warning" : "text-destructive"
           )}
         >

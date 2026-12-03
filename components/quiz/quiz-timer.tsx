@@ -42,7 +42,7 @@ export function QuizTimer({
         />
         <span
           className={cn(
-            "text-xs font-mono font-semibold tabular-nums transition-colors",
+            "text-sm font-mono font-semibold tabular-nums transition-colors",
             isDanger
               ? "text-destructive"
               : isWarning

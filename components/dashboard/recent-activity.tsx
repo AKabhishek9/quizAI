@@ -32,12 +32,12 @@ function relativeTime(dateStr: string) {
 
 export function RecentActivity({ attempts }: RecentActivityProps) {
   return (
-    <section className="p-3 flex flex-col card-base h-full">
+    <section className="learner-panel flex flex-col h-full">
       <div className="flex items-center justify-between mb-2">
-        <h2 className="text-sm font-medium text-foreground font-heading">Recent Activity</h2>
+        <h2 className="panel-heading">Recent Activity</h2>
         <Link
           href="/profile"
-          className="text-[10px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+          className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
         >
           View all
         </Link>
@@ -61,20 +61,20 @@ export function RecentActivity({ attempts }: RecentActivityProps) {
               initial={{ opacity: 0, x: 4 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: index * 0.04 }}
-              className="flex items-center gap-2.5 border-b border-border/60 py-1.5 last:border-0"
+              className="flex items-center gap-2.5 border-b border-border/60 py-3 last:border-0"
             >
               <div
                 aria-hidden="true"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-bold text-foreground"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-bold text-foreground"
               >
                 {attempt.quizTitle.slice(0, 1).toUpperCase()}
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium leading-tight text-foreground" title={attempt.quizTitle}>
+                <p className="truncate text-sm font-medium leading-tight text-foreground" title={attempt.quizTitle}>
                   {attempt.quizTitle}
                 </p>
-                <p className="text-[10px] text-muted-foreground leading-none mt-0.5">{status}</p>
+                <p className="text-xs text-muted-foreground leading-none mt-0.5">{status}</p>
               </div>
 
               <div className="shrink-0 text-right">
@@ -82,7 +82,7 @@ export function RecentActivity({ attempts }: RecentActivityProps) {
                   {attempt.score}%
                 </span>
                 {time && (
-                  <span className="text-[9px] text-muted-foreground/70 leading-none">{time}</span>
+                  <span className="text-xs text-muted-foreground leading-none">{time}</span>
                 )}
               </div>
             </motion.li>

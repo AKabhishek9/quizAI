@@ -2,12 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Zap, Brain, Calculator, Globe, ArrowRight, Clock } from "lucide-react";
+import { Zap, Brain, Calculator, Globe, Clock, type LucideIcon } from "lucide-react";
 import { getDailyQuizzes } from "@/lib/api-client";
 import Link from "next/link";
 import { useEffect, useState, useMemo } from "react";
 
-const CATEGORY_MAP: Record<string, { icon: any; label: string }> = {
+const CATEGORY_MAP: Record<string, { icon: LucideIcon; label: string }> = {
   general_knowledge: { icon: Globe, label: "General Knowledge" },
   tech: { icon: Brain, label: "Tech" },
   aptitude: { icon: Zap, label: "Aptitude" },
@@ -56,26 +56,22 @@ export function DailyQuizWidget() {
   }, [quizzes]);
 
   return (
-    <section className="p-3 flex flex-col card-base h-full relative overflow-hidden">
-      {/* Shimmer reflection */}
-      <div className="absolute inset-0 -translate-x-[150%] bg-gradient-to-r from-transparent via-black/15 dark:via-white/20 to-transparent w-full h-full skew-x-[-15deg] animate-shimmer pointer-events-none" />
-
+    <section className="learner-panel daily-quests">
       <div className="relative z-10 flex flex-col h-full flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse inline-block" />
-          <h2 className="text-sm font-medium text-foreground font-heading">Daily Quests</h2>
+          <h2 className="panel-heading">Daily Quests</h2>
         </div>
         {timeLeft && (
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+          <div className="flex items-center gap-1 text-sm font-semibold text-muted-foreground">
             <Clock className="w-3 h-3" />
-            <span>{timeLeft}</span>
+            <span>{timeLeft === "Refreshing…" ? timeLeft : `Resets in ${timeLeft}`}</span>
           </div>
         )}
       </div>
 
       {isLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 flex-1">
+        <div className="grid grid-cols-1 min-[460px]:grid-cols-2 lg:grid-cols-4 gap-2 flex-1">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-14 rounded-lg bg-muted/40 animate-pulse" />
           ))}
@@ -86,7 +82,7 @@ export function DailyQuizWidget() {
           <p className="text-[10px] text-muted-foreground">Daily quests generating…</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 flex-1">
+        <div className="grid grid-cols-1 min-[460px]:grid-cols-2 lg:grid-cols-4 gap-2 flex-1">
           {quizzes.map((quiz, index) => {
             const config = CATEGORY_MAP[quiz.type] ?? { icon: Brain, label: quiz.type };
             const Icon = config.icon;
@@ -98,15 +94,14 @@ export function DailyQuizWidget() {
                 transition={{ delay: index * 0.04 }}
               >
                 <Link href={`/quiz/daily/${quiz.type}`}>
-                  <div className="group flex items-center gap-2 p-2.5 rounded-lg cursor-pointer card-interactive bg-muted/20">
-                    <Icon className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+                  <div className="quest-tile group">
+                    <span className="quest-symbol" data-subject={quiz.type}><Icon size={21} /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-foreground tracking-tight leading-tight truncate">{config.label}</p>
-                      <p className="text-[10px] text-muted-foreground leading-none mt-0.5">
-                        {quiz.questions?.length || 10}q
+                      <p className="text-base font-semibold text-foreground leading-tight">{config.label}</p>
+                      <p className="text-xs text-muted-foreground leading-snug mt-0.5">
+                        {quiz.questions?.length ?? 10} questions
                       </p>
                     </div>
-                    <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/40 transition-transform group-hover:text-primary group-hover:translate-x-0.5" />
                   </div>
                 </Link>
               </motion.div>

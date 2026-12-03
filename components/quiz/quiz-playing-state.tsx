@@ -34,7 +34,6 @@ interface QuizPlayingStateProps {
 export function QuizPlayingState({
   isDaily,
   category,
-  themeClass,
   themeName,
   difficulty,
   currentQuestionIndex,
@@ -52,25 +51,21 @@ export function QuizPlayingState({
   isTimerExpired = false,
 }: QuizPlayingStateProps) {
   return (
-    <div className={cn("max-w-2xl mx-auto space-y-4 flex flex-col items-center w-full", isDaily && "py-4")}>
+    <div className="session-layout">
       {/* Top bar */}
-      <div className={cn("w-full space-y-2", isDaily && "space-y-3")}>
+      <aside className="session-rail" aria-label="Quiz progress">
+        <p className="cover-label">{isDaily ? "Daily quest" : "Practice session"}</p>
+        <h2>{category || "Quiz progress"}</h2>
         <div className="flex items-center justify-between w-full">
           {isDaily ? (
             <div className="flex flex-col">
-              <span className={cn(
-                "text-[10px] uppercase tracking-wider font-bold mb-0.5",
-                themeClass
-              )}>
-                Daily Quest: {category}
-              </span>
-              <span className="text-xs font-medium tabular-nums">
+              <span className="text-sm font-medium tabular-nums">
                 Question {currentQuestionIndex + 1}{" "}
-                <span className="text-muted-foreground font-normal">of {questionCount}</span>
+                <span className="font-normal">of {questionCount}</span>
               </span>
             </div>
           ) : (
-            <span className="text-xs font-medium tabular-nums">
+            <span className="text-sm font-medium tabular-nums">
               {currentQuestionIndex + 1}{" "}
               <span className="text-muted-foreground">/ {questionCount}</span>
             </span>
@@ -96,8 +91,8 @@ export function QuizPlayingState({
           className={cn(isDaily && "h-1.5")}
           color={isDaily ? (themeName as any) : undefined}
         />
-      </div>
-
+      </aside>
+      <div className="session-main">
       {/* Question */}
       <AnimatePresence mode="wait">
         <motion.div
@@ -106,18 +101,10 @@ export function QuizPlayingState({
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -12 }}
           transition={{ duration: 0.2 }}
-          className={cn(
-            "w-full card-base",
-            isDaily ? "flex min-h-[300px] flex-col p-5 sm:p-6" : "p-5 sm:p-6"
-          )}
+          className="question-sheet"
         >
 
-          <h2 className={cn(
-            "mb-5 font-heading text-lg font-semibold leading-relaxed text-foreground sm:text-xl",
-            isDaily && "relative z-10 mb-6"
-          )}>
-            {currentQuestion?.text}
-          </h2>
+          <h1 className="question-title">{currentQuestion?.text}</h1>
 
           <div className={cn("space-y-3", isDaily && "mt-auto relative z-10")} role="radiogroup" aria-label="Answer options">
             {currentQuestion?.options.map((option) => (
@@ -155,8 +142,8 @@ export function QuizPlayingState({
                       "h-1.5 w-1.5 rounded-full",
                       isCorrect ? "bg-success" : "bg-destructive"
                     )} />
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Explanation
+                    <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+                      {isCorrect ? "Correct" : "Incorrect"} · Explanation
                     </p>
                   </div>
                 ) : (
@@ -177,12 +164,12 @@ export function QuizPlayingState({
       </AnimatePresence>
 
       {/* Actions */}
-      <div className={cn("flex justify-end w-full", isDaily && "pt-1")}>
+      <div className="session-actions justify-end">
         {!showFeedback ? (
           <Button
             onClick={submitAnswer}
             disabled={!selectedAnswer || isTimerExpired}
-            className="cursor-pointer disabled:opacity-40 h-9 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 border-0 w-full sm:w-auto"
+            className="cursor-pointer disabled:opacity-40 h-11 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 border-0 w-full sm:w-auto"
           >
             {isTimerExpired ? "Time's up!" : "Submit"}
           </Button>
@@ -190,12 +177,13 @@ export function QuizPlayingState({
           <Button
             onClick={nextQuestion}
             disabled={isSubmitting}
-            className="cursor-pointer h-9 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 border-0 w-full sm:w-auto"
+            className="cursor-pointer h-11 px-5 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 border-0 w-full sm:w-auto"
           >
             {currentQuestionIndex < questionCount - 1 ? "Next" : "See results"}
             <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
           </Button>
         )}
+      </div>
       </div>
     </div>
   );

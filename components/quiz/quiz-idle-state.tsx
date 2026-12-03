@@ -50,7 +50,7 @@ export function QuizIdleState({
           </Button>
         )}
 
-        <div className="card-base p-6">
+        <div className="question-sheet">
           <div className={cn(
             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium uppercase tracking-wider mb-4 bg-primary/15 text-primary",
           )}>
@@ -58,7 +58,7 @@ export function QuizIdleState({
             Daily Quest
           </div>
 
-          <h1 className="font-heading text-lg font-semibold tracking-tight mb-1.5">
+          <h1 className="question-title">
             {title}
           </h1>
           <p className="text-sm text-muted-foreground mb-5 max-w-xs mx-auto">
@@ -99,7 +99,7 @@ export function QuizIdleState({
       animate={{ opacity: 1, y: 0 }}
       className="max-w-2xl mx-auto text-center py-16"
     >
-      <div className="card-base p-6">
+      <div className="question-sheet">
         <DifficultyBadge difficulty={difficulty || "medium"} className="mb-3" />
         <h1 className="font-heading text-lg font-semibold tracking-tight mb-1">
           {title}

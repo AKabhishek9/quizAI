@@ -41,7 +41,7 @@ export function QuizOption({
       onClick={() => !disabled && onSelect(option.id)}
       disabled={disabled}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-3 text-left leading-tight transition-all duration-150",
+        "flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-left leading-snug transition-all duration-150",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         // Default
         !isSelected && !isRevealed && "border-border bg-card hover:border-primary/40 hover:bg-accent",
@@ -55,7 +55,7 @@ export function QuizOption({
       )}
       role="radio"
       aria-checked={isSelected}
-      aria-label={`Option ${option.label}: ${option.text}`}
+      aria-label={`Option ${option.label}: ${option.text}${isThisCorrectAnswer ? ", correct answer" : isThisWrongSelected ? ", incorrect answer" : ""}`}
     >
       {/* Label */}
       <motion.span
@@ -64,7 +64,7 @@ export function QuizOption({
         animate={{ scale: 1 }}
         transition={{ duration: 0.12 }}
         className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors duration-150",
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors duration-150",
           !isSelected && !isRevealed && "bg-muted text-muted-foreground",
           isSelected && !isRevealed && "bg-primary text-primary-foreground",
           isThisCorrectAnswer && "bg-success text-success-foreground",
@@ -81,7 +81,7 @@ export function QuizOption({
       </motion.span>
 
       <span className={cn(
-        "text-sm font-medium flex-1",
+        "min-w-0 break-words text-base font-medium flex-1",
         !isSelected && !isRevealed ? "text-foreground" : 
         isSelected && !isRevealed ? "text-primary" :
         isThisCorrectAnswer ? "text-success" :

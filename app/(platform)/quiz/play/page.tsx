@@ -7,7 +7,7 @@ import { ArrowRight, ArrowLeft, AlertCircle, Loader2, TrendingUp, TrendingDown, 
 import { Button } from "@/components/ui/button";
 import { QuizOption } from "@/components/quiz/quiz-option";
 import { QuizTimer } from "@/components/quiz/quiz-timer";
-import { AdaptiveContextLabel } from "@/components/quiz/adaptive-context-label";
+import Link from "next/link";
 import { QuizCelebration } from "@/components/quiz/quiz-celebration";
 import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { ErrorBoundary } from "@/components/shared/error-boundary";
@@ -134,6 +134,9 @@ function PlayQuizEngine() {
 
   /* ── Idle (Fallback if no params) ── */
   if (state === "idle") {
+    if (!topicsArray.length) {
+      return <section className="player-status learner-panel"><h1 className="page-title">Choose a quiz topic</h1><p>Select a subject to start a practice session.</p><Link className="study-button" href="/quiz/stream">Choose a subject</Link></section>;
+    }
     return (
       <motion.div
         initial={{ opacity: 0 }}
@@ -141,7 +144,7 @@ function PlayQuizEngine() {
         className="flex flex-col items-center justify-center h-[50vh] space-y-4"
       >
         <Loader2 className="h-8 w-8 text-primary animate-spin" />
-        <p className="text-sm font-medium text-muted-foreground">Initializing engine...</p>
+        <p className="text-sm font-medium text-muted-foreground">Preparing your session…</p>
       </motion.div>
     );
   }
@@ -158,7 +161,7 @@ function PlayQuizEngine() {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="flex flex-col items-center justify-center h-[60vh] space-y-6 text-center max-w-sm mx-auto"
+        className="player-status learner-panel"
       >
         <div className="relative">
           <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full animate-pulse" />
@@ -250,12 +253,12 @@ function PlayQuizEngine() {
       <motion.div
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative max-w-3xl mx-auto py-10 space-y-6"
+        className="player-results relative max-w-3xl mx-auto py-10 space-y-6"
       >
         <QuizCelebration show={result.accuracy >= 80} />
 
         <div className="text-center">
-          <h1 className="text-2xl font-semibold tracking-tight font-heading">Assessment Overview</h1>
+          <h1 className="page-title">Quiz results</h1>
           <p className="text-sm text-muted-foreground mt-1">
             We have analyzed your performance across {topicsArray.length} topics.
           </p>
@@ -330,7 +333,7 @@ function PlayQuizEngine() {
           </div>
         </div>
 
-        <div className="flex justify-center gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           <Button
             variant="outline"
             size="sm"
@@ -350,7 +353,7 @@ function PlayQuizEngine() {
           <Button
             onClick={() => router.push("/dashboard")}
             size="sm"
-            className="cursor-pointer h-9 text-sm glow hidden sm:flex"
+            className="cursor-pointer h-9 text-sm"
           >
             Dashboard
           </Button>
@@ -361,13 +364,15 @@ function PlayQuizEngine() {
 
   /* ── Playing ── */
   return (
-    <div className="max-w-xl mx-auto space-y-5">
+    <div className="session-layout">
       {/* Top bar */}
-      <div className="space-y-2.5">
+      <aside className="session-rail" aria-label="Quiz progress">
+        <p className="cover-label">Adaptive practice</p>
+        <h2>{streamParam}</h2>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-medium tabular-nums shrink-0">
+          <span className="text-sm font-medium tabular-nums shrink-0">
             Question {currentQuestionIndex + 1}{" "}
-            <span className="text-muted-foreground">/ {totalQuestions}</span>
+            <span>of {totalQuestions}</span>
           </span>
           <QuizTimer
             timeRemaining={timeRemaining}
@@ -375,40 +380,14 @@ function PlayQuizEngine() {
             className="w-24 sm:w-32 shrink-0"
           />
         </div>
-        {currentQuestion && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground bg-secondary px-2 py-0.5 rounded-sm max-w-full truncate">
-              {currentQuestion.topic}
-            </span>
-            <span
-              className={cn(
-                "text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-sm font-medium shrink-0",
-                currentQuestion.difficulty === 1
-                  ? "bg-success/10 text-success"
-                  : currentQuestion.difficulty === 2
-                  ? "bg-success/20 text-success"
-                  : currentQuestion.difficulty === 3
-                  ? "bg-warning/10 text-warning"
-                  : currentQuestion.difficulty === 4
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-destructive/20 text-destructive"
-              )}
-            >
-              Lvl {currentQuestion.difficulty}
-            </span>
-          </div>
-        )}
         <ProgressBar
           value={(currentQuestionIndex / totalQuestions) * 100}
           showPercentage={false}
           size="sm"
         />
-      </div>
-
-      {/* Grading Notice */}
-      <div className="bg-muted/30 border border-border/50 rounded-lg p-3 text-center text-xs text-muted-foreground shadow-sm">
-        This quiz is graded at the end. Select your best answer and continue.
-      </div>
+        <p className="rail-note">You’ll see your score and explanations at the end of the quiz.</p>
+      </aside>
+      <div className="session-main">
 
       {/* Question */}
       <AnimatePresence mode="wait">
@@ -418,14 +397,12 @@ function PlayQuizEngine() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -12 }}
           transition={{ duration: 0.2 }}
-          className="card-base p-5 sm:p-6"
+          className="question-sheet"
         >
-          {currentQuestion?.topic && (
-            <div className="mb-4">
-              <AdaptiveContextLabel topic={currentQuestion.topic} />
-            </div>
-          )}
-          <h2 className="mb-5 font-heading text-lg font-semibold leading-relaxed sm:text-xl">{currentQuestion?.text}</h2>
+          <p className="question-meta">{currentQuestion?.topic}
+            {currentQuestion?.difficulty && <span>Level {currentQuestion.difficulty}</span>}
+          </p>
+          <h1 className="question-title">{currentQuestion?.text}</h1>
 
           <div className="space-y-2" role="radiogroup" aria-label="Answer options">
             {currentQuestion?.options.map((option) => (
@@ -445,14 +422,14 @@ function PlayQuizEngine() {
       </AnimatePresence>
 
       {/* Actions */}
-      <div className="flex justify-between items-center">
+      <div className="session-actions">
         {/* Previous button */}
         <Button
           variant="outline"
           size="sm"
           onClick={prevQuestion}
           disabled={isFirstQuestion}
-          className="cursor-pointer h-8 text-xs disabled:opacity-30 gap-1.5"
+          className="cursor-pointer h-11 px-4 text-sm disabled:opacity-30 gap-1.5"
           aria-label="Previous question"
         >
           <ArrowLeft className="h-3 w-3" />
@@ -466,7 +443,7 @@ function PlayQuizEngine() {
             onClick={nextQuestion}
             disabled={!selectedAnswer || isTimerExpired}
             size="sm"
-            className="cursor-pointer h-8 text-xs disabled:opacity-40 gap-1.5"
+            className="cursor-pointer h-11 px-4 text-sm disabled:opacity-40 gap-1.5"
             aria-label={isLastQuestion ? "Submit assessment" : "Next question"}
           >
             {isTimerExpired
@@ -480,6 +457,7 @@ function PlayQuizEngine() {
             )}
           </Button>
         </div>
+      </div>
       </div>
     </div>
   );

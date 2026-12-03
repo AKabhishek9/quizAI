@@ -27,7 +27,7 @@ export function StatsCard({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 p-3 card-interactive min-w-0",
+        "metric-tile",
         className
       )}
     >
@@ -42,20 +42,21 @@ export function StatsCard({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
-          <span className="stat-number text-lg text-foreground">{value}</span>
+          <span className="stat-number metric-value text-foreground">{value}</span>
           {trend && (
             <span
+              title="Score change between your last two sessions, in percentage points"
               className={cn(
-                "text-[10px] font-medium tabular-nums",
+                "text-xs font-medium tabular-nums",
                 trend.isPositive ? "text-success" : "text-destructive"
               )}
             >
               {trend.isPositive ? "+" : ""}
-              {trend.value}%
+              {trend.value} pp
             </span>
           )}
         </div>
-        <p className="truncate text-[11px] font-medium text-muted-foreground leading-none mt-0.5">
+        <p className="mt-1 text-sm font-medium text-muted-foreground leading-tight">
           {title}
         </p>
       </div>

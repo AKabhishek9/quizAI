@@ -20,10 +20,10 @@ export function DashboardStats({ stats, weeklyEvolution }: DashboardStatsProps) 
       title: "Quizzes Completed",
       value: stats.totalQuizzes,
       icon: BookOpen as unknown as LucideIcon,
-      trend: weeklyEvolution !== 0 ? { value: weeklyEvolution, isPositive: weeklyEvolution >= 0 } : undefined,
     },
     {
       title: "Average Score",
+      trend: weeklyEvolution !== 0 ? { value: weeklyEvolution, isPositive: weeklyEvolution >= 0 } : undefined,
       value: `${stats.averageScore}%`,
       icon: Target as unknown as LucideIcon,
     },

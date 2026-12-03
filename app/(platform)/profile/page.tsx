@@ -41,6 +41,8 @@ export default function ProfilePage() {
   const stats = data?.stats;
   const history = data?.history;
 
+  const displayName = user?.displayName || profile?.name || "Learner";
+
   if (!authLoading && !user) {
     router.push("/login");
     return null;
@@ -72,36 +74,37 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-20 min-w-0">
+    <div className="learner-page profile-page">
       {/* ── Profile Header Card ── */}
-      <div className="card-base p-6 min-w-0">
-        <div className="flex flex-col md:flex-row md:items-center gap-6">
+      <div className="learner-cover profile-cover">
+        <div className="profile-identity">
           {/* Avatar with level badge */}
-          <div className="relative shrink-0 self-center md:self-start">
-            <Avatar className="h-20 w-20 border-2 border-border bg-muted">
-              <AvatarFallback className="bg-primary text-primary-foreground font-semibold text-xl">
-                {profile?.name.split(" ").map((n) => n[0]).join("")}
+          <div className="profile-avatar relative">
+            <Avatar className="size-20 border-2 border-white/60">
+              <AvatarFallback className="bg-[#edcd93] text-[#413013] font-serif text-3xl">
+                {displayName.split(/\s+/).slice(0, 2).map(n => n[0]).join("")}
               </AvatarFallback>
             </Avatar>
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-[10px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
+            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-[#efd49d] text-[#372b15] text-xs font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
               Level {profile?.level}
             </div>
           </div>
 
           {/* Name + Edit + Joined */}
-          <div className="flex-1 text-center md:text-left">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground mb-2 font-heading">
-              {profile?.name}
+          <div className="min-w-0">
+            <p className="cover-label">Learner profile</p>
+            <h1 className="cover-title">
+              {displayName}
             </h1>
-            <div className="flex flex-wrap items-center gap-3 justify-center md:justify-start">
+            <div className="flex flex-wrap items-center gap-3 mt-4">
               <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
                 <DialogTrigger render={
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setEditName(profile?.name || "")}
-                    className="h-7 gap-1.5 text-xs cursor-pointer"
+                    onClick={() => setEditName(displayName)}
+                    className="h-9 gap-1.5 text-sm text-foreground cursor-pointer"
                   />
                 }>
                   <Pencil className="h-3 w-3" />
@@ -134,7 +137,7 @@ export default function ProfilePage() {
                           toast.success("Profile updated successfully");
                           setIsEditOpen(false);
                           window.location.reload();
-                        } catch (err) {
+                        } catch {
                           toast.error("Failed to update profile");
                         } finally {
                           setIsSaving(false);
@@ -147,7 +150,7 @@ export default function ProfilePage() {
                 </DialogContent>
               </Dialog>
               {profile?.memberSince && (
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-sm text-[#d4e7dc]">
                   <Calendar className="h-3 w-3" />
                   Joined {profile.memberSince}
                 </span>
@@ -157,11 +160,11 @@ export default function ProfilePage() {
 
           {/* Mastery XP — right side */}
           {profile && (
-            <div className="shrink-0 w-full md:w-64 rounded-xl border border-border bg-muted/30 p-5">
+            <div className="profile-mastery">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-foreground">Mastery XP</span>
                 {stats && stats.currentStreak > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
                     <Flame className="h-3 w-3" />
                     {stats.currentStreak}d streak
                   </span>
@@ -173,8 +176,8 @@ export default function ProfilePage() {
                 showPercentage={false}
               />
               <div className="flex items-center justify-between mt-1.5">
-                <span className="text-[10px] text-muted-foreground">Level {profile.level}</span>
-                <span className="text-[10px] tabular-nums text-muted-foreground">
+                <span className="text-xs text-muted-foreground">Level {profile.level}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {profile.xp} / {profile.xpToNextLevel} XP
                 </span>
               </div>
@@ -186,8 +189,8 @@ export default function ProfilePage() {
       {/* ── Detailed Stats Grid ── */}
       {stats && (
         <div className="space-y-4 min-w-0">
-          <h2 className="font-heading text-sm font-medium text-foreground">Your Performance</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
+          <h2 className="panel-heading">Your performance</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
             <StatsCard title="Quizzes" value={stats.totalQuizzes} icon={BookOpen} />
             <StatsCard title="Avg. Score" value={`${stats.averageScore}%`} icon={Target} />
             <StatsCard
@@ -205,25 +208,25 @@ export default function ProfilePage() {
       {/* ── Tabs ── */}
       <Tabs defaultValue="history" className="w-full min-w-0">
         <div>
-          <TabsList className="flex flex-row flex-wrap gap-2 bg-muted/20 p-1 rounded-xl h-auto w-full justify-start">
+          <TabsList className="profile-tabs">
             <TabsTrigger value="history">Quiz History</TabsTrigger>
-            <TabsTrigger value="analytics">Detailed Analytics</TabsTrigger>
+            <TabsTrigger value="analytics">Analytics</TabsTrigger>
             <TabsTrigger value="achievements">Achievements</TabsTrigger>
           </TabsList>
         </div>
 
         {/* Quiz History Table */}
         <TabsContent value="history">
-          <div className="card-base relative scroll-fade-x overflow-x-auto">
+          <div className="learner-panel history-panel overflow-x-auto">
             {/* Table */}
-            <table className="w-full min-w-[720px] text-left">
+            <table className="w-full history-table text-left">
               <thead>
                 <tr className="border-b border-border bg-muted/20">
-                  <th className="px-6 py-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Quiz</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Score</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Difficulty</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Topics</th>
-                  <th className="px-6 py-3 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Date</th>
+                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Quiz</th>
+                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Score</th>
+                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Difficulty</th>
+                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Topics</th>
+                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Date</th>
                 </tr>
               </thead>
               <tbody>
@@ -246,7 +249,7 @@ export default function ProfilePage() {
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="text-sm text-muted-foreground truncate max-w-[200px] inline-block">
-                        {(attempt as any).topics?.join(", ") || attempt.category || "General"}
+                        {("topics" in attempt && Array.isArray(attempt.topics) && attempt.topics.join(", ")) || attempt.category || "General"}
                       </span>
                     </td>
                     <td className="px-6 py-3.5">
@@ -270,7 +273,7 @@ export default function ProfilePage() {
           {stats ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
               <div className="card-base p-6 flex flex-col min-w-0 lg:col-span-2">
-                <h3 className="font-heading text-sm font-medium mb-6 text-foreground">Performance Trend</h3>
+                <h3 className="panel-heading mb-6">Performance Trend</h3>
                 <div className="relative w-full" style={{ height: 300 }}>
                   {stats.weeklyScores && stats.weeklyScores.length > 0 ? (
                     <PerformanceChart data={stats.weeklyScores} />
@@ -282,7 +285,7 @@ export default function ProfilePage() {
                 </div>
               </div>
               <div className="card-base p-6 flex flex-col min-w-0 lg:col-span-1">
-                <h3 className="font-heading text-sm font-medium mb-6 text-foreground">Category Performance</h3>
+                <h3 className="panel-heading mb-6">Category Performance</h3>
                 <div className="space-y-5 min-h-[300px] max-h-[300px] overflow-y-auto pr-2">
                   {stats.categoryPerformance && stats.categoryPerformance.length > 0 ? (
                     stats.categoryPerformance.map((cat) => (
@@ -359,7 +362,7 @@ export default function ProfilePage() {
                           size="sm"
                           showPercentage={false}
                         />
-                        <p className="text-[10px] text-muted-foreground mt-1.5 tabular-nums">
+                        <p className="text-xs text-muted-foreground mt-1.5 tabular-nums">
                           {unlocked ? "Unlocked" : `${ach.current}/${ach.goal}`}
                         </p>
                       </div>
