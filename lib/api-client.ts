@@ -216,8 +216,34 @@ export async function getQuizAttemptById(id: string): Promise<Record<string, unk
   return request<Record<string, unknown> | null>(`/quiz-attempt/${id}`);
 }
 
-export async function getLeaderboard(): Promise<Record<string, unknown>[]> {
-  return request<Record<string, unknown>[]>("/leaderboard");
+export interface Page<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+type HistoryItem = Pick<QuizAttempt, "id" | "quizTitle" | "difficulty" | "score" | "totalQuestions" | "date"> & {
+  topics: string[];
+};
+
+export function getHistory(page: number) {
+  return request<Page<HistoryItem>>(`/user/history?page=${page}`);
+}
+
+interface Player {
+  userId: string;
+  name: string;
+  totalScore: number;
+  totalQuizzes: number;
+  avgAccuracy: number;
+  level: number;
+  rank: number;
+}
+
+export function getLeaderboard(page: number, search: string) {
+  const params = new URLSearchParams({ page: String(page), search });
+  return request<Page<Player> & { leaders: Player[]; myRank: number | null }>(`/leaderboard?${params}`);
 }
 
 export async function getQuizzes(): Promise<Quiz[]> {
@@ -225,9 +251,15 @@ export async function getQuizzes(): Promise<Quiz[]> {
 }
 
 /** Get today's active daily quizzes mapped by category */
-export async function getDailyQuizzes(): Promise<Record<string, DailyQuizSummary>> {
-  const result = await request<{ quizzes: Record<string, DailyQuizSummary>; expiresAt: string | null }>("/daily");
-  return result.quizzes ?? {};
+export async function getDailyQuizzes() {
+  const data = await request<{
+    quizzes: Record<string, DailyQuizSummary>;
+    expiresAt: string | null;
+    serverTime: string;
+  }>("/daily");
+  const now = Date.now();
+  const remaining = Date.parse(data.expiresAt ?? "") - (Date.parse(data.serverTime) || now);
+  return { quizzes: data.quizzes, deadline: Number.isFinite(remaining) ? now + remaining : null };
 }
 
 /** Get a specific daily quiz by its ID (alias for getDailyQuiz) */

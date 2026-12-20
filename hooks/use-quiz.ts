@@ -24,10 +24,10 @@ export function useQuiz(quiz: Quiz | null) {
   }, [showFeedback]);
 
   const submitAnswer = useCallback(() => {
-    if (!quiz || !selectedAnswer || showFeedback) return;
+    if (!quiz || showFeedback) return;
     
     const currentQuestion = quiz.questions[currentQuestionIndex];
-    setAnswers(prev => ({ ...prev, [currentQuestion.id]: selectedAnswer }));
+    if (selectedAnswer !== null) setAnswers(prev => ({ ...prev, [currentQuestion.id]: selectedAnswer }));
     setShowFeedback(true);
   }, [quiz, selectedAnswer, currentQuestionIndex, showFeedback]);
 

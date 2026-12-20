@@ -68,6 +68,7 @@ const userSchema = new Schema(
       type: Number,
       default: 0,
     },
+    dailyAwards: { type: Map, of: String, default: undefined },
     lastActiveDate: {
       type: String, // format YYYY-MM-DD
       default: null,

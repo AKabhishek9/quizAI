@@ -79,7 +79,7 @@ export function Header() {
                   {user?.displayName || user?.email?.split("@")[0] || "User"}
                 </span>
                 <span className="text-[11px] text-muted-foreground mt-0.5">
-                  Pro Member
+                  Basic Member
                 </span>
               </div>
               <div className="relative">

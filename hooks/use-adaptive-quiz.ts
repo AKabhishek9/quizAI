@@ -5,6 +5,7 @@ import { generateQuiz, submitQuizAnswers } from "@/lib/api-client";
 import type { ApiSubmitResponse, ApiQuestion } from "@/lib/api-client";
 import { toPlayableQuestion, optionIdToIndex } from "@/lib/transforms";
 import type { Question } from "@/lib/types";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 export type DifficultyLabel = "easy" | "medium" | "hard";
@@ -39,6 +40,7 @@ interface UseAdaptiveQuizReturn {
 }
 
 export function useAdaptiveQuiz(): UseAdaptiveQuizReturn {
+  const client = useQueryClient();
   const [state, setState] = useState<AdaptiveQuizState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -118,6 +120,30 @@ export function useAdaptiveQuiz(): UseAdaptiveQuizReturn {
     setSelectedAnswer(optionId);
   }, []);
 
+  const submitWithAnswers = useCallback(async (allAnswers: Map<string, string>) => {
+    setState("submitting");
+    setError(null);
+
+    try {
+      // Include timed-out blanks in the denominator and preserve the question order.
+      const submissionAnswers = questions.map(({ id: questionId }) => {
+        const optionId = allAnswers.get(questionId);
+        return { questionId, selectedOption: optionId ? optionIdToIndex(optionId) : -1 };
+      });
+
+      const response = await submitQuizAnswers({ answers: submissionAnswers });
+      for (const key of ["dashboard", "history", "leaderboard"]) {
+        void client.invalidateQueries({ queryKey: [key] });
+      }
+      toast.success(`Quiz complete! +${response.xpAwarded} XP earned`);
+      setResult(response);
+      setState("completed");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to submit quiz");
+      setState("error");
+    }
+  }, [client, questions]);
+
   /**
    * Save the current answer (if any) and advance to next question.
    * On the last question, persists answer and submits.
@@ -141,7 +167,7 @@ export function useAdaptiveQuiz(): UseAdaptiveQuizReturn {
       // Last question — submit
       submitWithAnswers(updatedAnswers);
     }
-  }, [selectedAnswer, currentQuestionIndex, questions, answers]);
+  }, [selectedAnswer, currentQuestionIndex, questions, answers, submitWithAnswers]);
 
   /**
    * Save the current answer and go back one question, restoring the prior answer.
@@ -164,31 +190,9 @@ export function useAdaptiveQuiz(): UseAdaptiveQuizReturn {
     setCurrentQuestionIndex((prev) => prev - 1);
   }, [selectedAnswer, currentQuestionIndex, questions, answers]);
 
-  const submitWithAnswers = async (allAnswers: Map<string, string>) => {
-    setState("submitting");
-    setError(null);
-
-    try {
-      const submissionAnswers = Array.from(allAnswers.entries()).map(
-        ([questionId, optionId]) => ({
-          questionId,
-          selectedOption: optionIdToIndex(optionId),
-        })
-      );
-
-      const response = await submitQuizAnswers({ answers: submissionAnswers });
-      toast.success(`Quiz complete! +${response.xpAwarded} XP earned`);
-      setResult(response);
-      setState("completed");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to submit quiz");
-      setState("error");
-    }
-  };
-
   const submitToBackend = useCallback(async () => {
     await submitWithAnswers(answers);
-  }, [answers]);
+  }, [answers, submitWithAnswers]);
 
   const reset = useCallback(() => {
     setState("idle");

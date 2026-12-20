@@ -8,11 +8,19 @@ const quizAttemptSchema = new Schema(
     score: { type: Number, required: true },
     totalQuestions: { type: Number, required: true },
     difficulty: { type: Number, required: true },
+    dailyKey: String,
     answers: {
       type: [
         {
           questionId: { type: Schema.Types.ObjectId, ref: "Question", required: true },
-          selectedOption: { type: Number, required: true },
+          selectedOption: { type: Number, required: true, min: -1 }, // -1 means skipped
+          snapshot: {
+            type: new Schema({
+              question: String, options: [String], answer: Number,
+              explanation: String, concept: String, topic: String,
+            }, { _id: false }),
+            default: undefined,
+          },
           isCorrect: { type: Boolean, required: true },
         },
       ],
@@ -25,6 +33,11 @@ const quizAttemptSchema = new Schema(
     timestamps: false,
   }
 );
+
+// Only daily submissions use a reward key. Existing and adaptive attempts remain unrestricted.
+quizAttemptSchema.index({ userId: 1, dailyKey: 1 }, {
+  unique: true, partialFilterExpression: { dailyKey: { $type: "string" } },
+});
 
 // Compound index for dashboard queries: find({ userId }).sort({ createdAt: -1 })
 quizAttemptSchema.index({ userId: 1, createdAt: -1 });

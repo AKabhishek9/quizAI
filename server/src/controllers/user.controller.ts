@@ -1,3 +1,4 @@
+import type { PipelineStage } from "mongoose";
 import type { Request, Response, NextFunction } from "express";
 import { UserModel } from "../models/User.js";
 import { QuizAttemptModel } from "../models/QuizAttempt.js";
@@ -21,38 +22,58 @@ interface UserStatsResponse {
   averageScore: number;
   currentStreak: number;
   bestStreak: number;
-  rank: number;
+  rank: number | null;
+  hasPerfect: boolean;
   totalQuestions: number;
   totalCorrect: number;
   weeklyScores: { day: string; score: number }[];
   categoryPerformance: CategoryPerformance[];
 }
 
-const rankCache = new Map<string, { rank: number; ts: number }>();
-const RANK_TTL = 5 * 60 * 1000;
-
-async function getUserRank(userId: string): Promise<number> {
-  const cached = rankCache.get(userId);
-  if (cached && Date.now() - cached.ts < RANK_TTL) return cached.rank;
-
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  
-  const userAgg = await QuizAttemptModel.aggregate([
-    { $match: { userId, createdAt: { $gte: sevenDaysAgo } } },
-    { $group: { _id: null, totalScore: { $sum: "$score" } } }
-  ]);
-  const userScore = userAgg[0]?.totalScore || 0;
-
-  const agg = await QuizAttemptModel.aggregate([
-    { $match: { createdAt: { $gte: sevenDaysAgo } } },
-    { $group: { _id: "$userId", s: { $sum: "$score" } } },
-    { $match: { s: { $gt: userScore } } },
-    { $count: "n" }
-  ]);
-  const rank = agg[0]?.n + 1 || 1;
-  rankCache.set(userId, { rank, ts: Date.now() });
-  return rank;
+const PAGE_SIZE = 10;
+function pageNumber(value: unknown) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 && n <= 1_000_000 ? n : 1;
 }
+
+// Rank the entire rolling week before filtering names or paging. Ties use 1, 1, 3.
+function weeklyRanks(): PipelineStage[] {
+  return [
+    { $match: { createdAt: { $gte: new Date(Date.now() - 7 * 86400000) } } },
+    { $group: {
+      _id: "$userId",
+      totalScore: { $sum: "$score" },
+      totalQuizzes: { $sum: 1 },
+      avgAccuracy: { $avg: "$score" },
+    } },
+    { $setWindowFields: { sortBy: { totalScore: -1 }, output: { rank: { $rank: {} } } } },
+  ];
+}
+
+function recentAttempts(userId: string, page = 1) {
+  return QuizAttemptModel.find({ userId })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
+    .select("score totalQuestions stream createdAt difficulty topics").lean();
+}
+
+type Attempt = Awaited<ReturnType<typeof recentAttempts>>[number];
+function summary(a: Attempt) {
+  return {
+    id: String(a._id), quizTitle: a.stream, topics: a.topics,
+    difficulty: a.difficulty <= 2 ? "easy" : a.difficulty >= 4 ? "hard" : "medium",
+    score: a.score, totalQuestions: a.totalQuestions, date: a.createdAt,
+  };
+}
+
+export const getHistory = async (req: Request, res: Response) => {
+  const userId = req.user!.uid;
+  const page = pageNumber(req.query.page);
+  const [attempts, total] = await Promise.all([
+    recentAttempts(userId, page), QuizAttemptModel.countDocuments({ userId }),
+  ]);
+  res.json({ success: true, data: { items: attempts.map(summary), total, page, pageSize: PAGE_SIZE } });
+};
 
 export const getUserDashboard = async (
   req: Request,
@@ -97,11 +118,23 @@ export const getUserDashboard = async (
       await user.save();
     }
 
-    const attempts = await QuizAttemptModel.find({ userId })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .select("score totalQuestions stream createdAt")
-      .lean();
+    const [attempts, [lifetime], [standing]] = await Promise.all([
+      recentAttempts(userId),
+      QuizAttemptModel.aggregate([
+        { $match: { userId } },
+        { $group: {
+          _id: null,
+          totalQuizzes: { $sum: 1 },
+          averageScore: { $avg: "$score" },
+          bestScore: { $max: "$score" },
+          totalQuestions: { $sum: "$totalQuestions" },
+          totalCorrect: { $sum: { $size: { $filter: {
+            input: { $ifNull: ["$answers", []] }, as: "answer", cond: "$$answer.isCorrect",
+          } } } },
+        } },
+      ]),
+      QuizAttemptModel.aggregate([...weeklyRanks(), { $match: { _id: userId } }]),
+    ]);
     
     // 1. Compile User Profile
     const profile: UserProfileResponse = {
@@ -129,49 +162,28 @@ export const getUserDashboard = async (
     categoryPerformance.sort((a, b) => b.percentage - a.percentage);
     const topCategories = categoryPerformance.slice(0, 6);
 
-    // 3. Compile weeklyScores from `attempts`
-    // For simplicity, map last 7 attempts as line chart plots
-    const shortAttempts = attempts.slice(0, 10).reverse();
-    const weeklyScores = shortAttempts.map((v) => ({
+    // The trend is a recent sample. Totals and awards use every attempt.
+    const weeklyScores = attempts.slice().reverse().map((v) => ({
       day: v.createdAt
         ? new Date(v.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
         : "N/A",
       score: v.score,
     }));
 
-    // 4. Calculate globals
-    let avg = 0;
-    const totalScore = attempts.reduce((acc, curr) => acc + curr.score, 0);
-    
-    if (attempts.length > 0) {
-      avg = Math.round(totalScore / attempts.length);
-    }
-
-    const totalCorrect = Array.from(user.conceptStats.values()).reduce((sum, stat) => sum + stat.correct, 0);
-
-    // Calculate actual global rank dynamically
-    const rank = await getUserRank(userId);
-
     const stats: UserStatsResponse = {
-      totalQuizzes: attempts.length,
-      averageScore: avg,
+      totalQuizzes: lifetime?.totalQuizzes ?? 0,
+      averageScore: Math.round(lifetime?.averageScore ?? 0),
+      hasPerfect: lifetime?.bestScore === 100,
       currentStreak: user.currentStreak || 0,
       bestStreak: user.bestStreak || 0,
-      rank: rank,
-      totalQuestions: user.attemptedQuestions.length,
-      totalCorrect,
-      weeklyScores: weeklyScores.length ? weeklyScores : [{ day: "Start", score: 0 }],
-      categoryPerformance: topCategories.length ? topCategories : [{ category: "No Data", score: 0, total: 0, percentage: 0 }],
+      rank: standing?.rank ?? null,
+      totalQuestions: lifetime?.totalQuestions ?? 0,
+      totalCorrect: lifetime?.totalCorrect ?? 0,
+      weeklyScores,
+      categoryPerformance: topCategories,
     };
 
-    // 5. history maps matching frontend QuizAttempt format
-    const history = attempts.slice(0, 5).map((a) => ({
-      id: a._id.toString(),
-      quizTitle: a.stream,
-      score: a.score,
-      totalQuestions: a.totalQuestions,
-      date: a.createdAt ? a.createdAt.toISOString() : new Date().toISOString(),
-    }));
+    const history = attempts.slice(0, 5).map(summary);
 
     res.json({
       success: true,
@@ -187,52 +199,37 @@ export const getUserDashboard = async (
 };
 
 
-export const getLeaderboard = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  try {
-    // Pipeline: Filter to last 7 days (Weekly Score), group by userId, sum scores, count total, then join with User profiles
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const leaderboard = await QuizAttemptModel.aggregate([
-      { $match: { createdAt: { $gte: sevenDaysAgo } } },
-      {
-        $group: {
-          _id: "$userId",
-          totalScore: { $sum: "$score" },
-          totalQuizzes: { $sum: 1 },
-          avgAccuracy: { $avg: "$score" }
-        }
-      },
-      { $sort: { totalScore: -1 } },
-      { $limit: 20 },
-      {
-        $lookup: {
-          from: "users",
-          localField: "_id",
-          foreignField: "userId",
-          as: "profile"
-        }
-      },
-      {
-        $project: {
-          userId: "$_id",
-          totalScore: 1,
-          totalQuizzes: 1,
-          avgAccuracy: { $round: ["$avgAccuracy", 1] },
-          name: { $ifNull: [{ $arrayElemAt: ["$profile.name", 0] }, "Scholar"] },
-          level: { $ifNull: [{ $arrayElemAt: ["$profile.currentLevel", 0] }, 1] }
-        }
-      }
-    ]);
-
-    res.json({
-      success: true,
-      data: leaderboard
-    });
-  } catch (error) {
-    next(error);
-  }
+export const getLeaderboard = async (req: Request, res: Response) => {
+  const page = pageNumber(req.query.page);
+  const search = String(req.query.search ?? "").trim().slice(0, 80);
+  const matchName = { $match: { $expr: { $gte: [
+    { $indexOfCP: [{ $toLower: "$name" }, { $literal: search.toLowerCase() }] }, 0,
+  ] } } };
+  const [result] = await QuizAttemptModel.aggregate([
+    ...weeklyRanks(),
+    { $lookup: { from: "users", localField: "_id", foreignField: "userId", as: "profile" } },
+    { $project: {
+      _id: 0, userId: "$_id", rank: 1, totalScore: 1, totalQuizzes: 1,
+      avgAccuracy: { $round: ["$avgAccuracy", 1] },
+      name: { $ifNull: [{ $arrayElemAt: ["$profile.name", 0] }, "Scholar"] },
+      level: { $ifNull: [{ $arrayElemAt: ["$profile.currentLevel", 0] }, 1] },
+    } },
+    { $sort: { totalScore: -1, userId: 1 } },
+    { $facet: {
+      leaders: [{ $limit: 3 }],
+      me: [{ $match: { userId: req.user!.uid } }],
+      matches: [
+        matchName,
+        { $group: { _id: null, count: { $sum: 1 } } },
+      ],
+      players: [
+        matchName,
+        { $skip: (page - 1) * PAGE_SIZE }, { $limit: PAGE_SIZE },
+      ],
+    } },
+  ]);
+  res.json({ success: true, data: {
+    items: result.players, total: result.matches[0]?.count ?? 0, page, pageSize: PAGE_SIZE,
+    leaders: result.leaders, myRank: result.me[0]?.rank ?? null,
+  } });
 };
-

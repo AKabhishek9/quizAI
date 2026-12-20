@@ -143,7 +143,7 @@ export function QuizPlayingState({
                       isCorrect ? "bg-success" : "bg-destructive"
                     )} />
                     <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                      {isCorrect ? "Correct" : "Incorrect"} · Explanation
+                      {!selectedAnswer ? "Skipped" : isCorrect ? "Correct" : "Incorrect"} · Explanation
                     </p>
                   </div>
                 ) : (

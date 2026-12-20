@@ -148,64 +148,8 @@ export const getDailyQuiz = async (req: Request, res: Response, next: NextFuncti
 // @access  Protected
 export const submitDailyQuiz = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const categoryId = req.params.id as string;
-    const userId = req.user!.uid;
-    const { answers } = req.body; // Array of { questionId, selectedOption }
-
-    // Fetch the ground truth answers from DB
-    const questionsWithAnswers = await DailyQuizService.getDailyQuizAnswers(categoryId);
-    if (!questionsWithAnswers || questionsWithAnswers.length === 0) {
-      throw new AppError("Daily quiz questions not found", 404, "DAILY_QUESTIONS_NOT_FOUND");
-    }
-
-
-    // Grade the submission
-    let correctCount = 0;
-    const results = questionsWithAnswers.map((q) => {
-      const userSubmission = answers.find((a: any) => a.questionId === q._id.toString());
-      const isCorrect = userSubmission?.selectedOption === q.answer;
-      if (isCorrect) correctCount++;
-      return { 
-        question: q.question, 
-        isCorrect, 
-        correctAnswer: q.answer,
-        userAnswer: userSubmission?.selectedOption
-      };
-    });
-
-    const score = Math.round((correctCount / questionsWithAnswers.length) * 100);
-
-    // Create a QuizAttempt record for analytics/history
-    const { QuizAttemptModel } = await import("../models/QuizAttempt.js");
-    await QuizAttemptModel.create({
-      userId,
-      stream: "Daily Quest", // Updated for better identification
-      topics: [categoryId],
-      score,
-      totalQuestions: questionsWithAnswers.length,
-      difficulty: 3,
-      answers: results.map((r, i) => ({
-        questionId: questionsWithAnswers[i]._id,
-        selectedOption: r.userAnswer,
-        isCorrect: r.isCorrect
-      }))
-    });
-
-    // Update Streak and award XP based on question count
-    // 10 questions = 50 XP, 20 questions = 100 XP
-    const xpToAward = questionsWithAnswers.length >= 20 ? 100 : 50;
-    const streakInfo = await DailyQuizService.updateUserStreak(userId, xpToAward);
-
-    res.json({
-      success: true,
-      data: {
-        score,
-        total: questionsWithAnswers.length,
-        correct: correctCount,
-        results,
-        streak: streakInfo,
-      }
-    });
+    const data = await DailyQuizService.submit(req.user!.uid, String(req.params.id), req.body.answers);
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

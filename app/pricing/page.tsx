@@ -4,7 +4,7 @@ import { publicPageMetadata } from "@/lib/public-page-metadata";
 import { Check } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = publicPageMetadata("/pricing", "Quiz Plans and Pricing | QuizAI", "Compare QuizAI Basic and Pro plans, daily AI quiz limits, performance tracking, and advanced analytics.");
+export const metadata = publicPageMetadata("/pricing", "Quiz Plans and Pricing | QuizAI", "Practice with QuizAI Basic for free and preview the planned Pro tools for analytics and PDF exports.");
 
 export default function PricingPage() {
   return (
@@ -17,7 +17,7 @@ export default function PricingPage() {
               Simple, transparent pricing
             </h1>
             <p className="text-lg text-muted-foreground">
-              Compare daily quiz limits and the tools you use to track your progress.
+              Start practicing for free today. Pro is still in development.
             </p>
           </div>
 
@@ -32,9 +32,9 @@ export default function PricingPage() {
               </div>
               <ul className="space-y-3 mb-8 flex-1">
                 {[
-                  "3 AI-generated quizzes daily",
+                  "AI-generated practice quizzes",
                   "Basic performance tracking",
-                  "Standard difficulty levels",
+                  "Custom topics and difficulty levels",
                   "Community leaderboard access"
                 ].map((feature, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm text-foreground">
@@ -49,19 +49,16 @@ export default function PricingPage() {
             {/* Pro Plan */}
             <div className="card-base border-primary bg-primary/5 p-8 relative flex flex-col">
               <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 px-3 py-1 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider rounded-full">
-                Most Popular
+                Coming soon
               </div>
               <h2 className="text-2xl font-bold mb-2">Pro</h2>
-              <p className="text-muted-foreground mb-6 text-sm">For serious students and professionals.</p>
+              <p className="text-muted-foreground mb-6 text-sm">Planned features for deeper practice.</p>
               <div className="mb-6">
-                <span className="text-4xl font-bold">$9</span>
-                <span className="text-muted-foreground">/month</span>
+                <span className="text-2xl font-bold">Pricing to be announced</span>
               </div>
               <ul className="space-y-3 mb-8 flex-1">
                 {[
-                  "Unlimited AI-generated quizzes",
                   "Advanced analytics & insights",
-                  "Custom difficulty & topics",
                   "Export results to PDF",
                   "Priority support"
                 ].map((feature, i) => (
@@ -71,7 +68,7 @@ export default function PricingPage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/login" className="study-button mt-auto">Upgrade to Pro</Link>
+              <p className="mt-auto rounded-xl border border-border p-3 text-center text-sm text-muted-foreground">Pro subscriptions are not available yet.</p>
             </div>
           </div>
         </div>

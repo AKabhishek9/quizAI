@@ -20,7 +20,7 @@ export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", user?.uid],
     queryFn: getUserDashboard,
     enabled: !authLoading && !!user,
     retry: false,

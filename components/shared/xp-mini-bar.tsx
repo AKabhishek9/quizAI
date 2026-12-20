@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export function XpMiniBar({ className }: { className?: string }) {
   const { user, loading } = useAuth();
   const { data } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", user?.uid],
     queryFn: getUserDashboard,
     enabled: !loading && !!user,
     staleTime: 60_000,

@@ -74,12 +74,18 @@ function PlayQuizEngine() {
   } = useAdaptiveQuiz();
 
   const startedRef = useRef(false);
+  const [expired, setExpired] = useState<Set<number>>(new Set());
+  const locked = expired.has(currentQuestionIndex);
   const {
     timeRemaining,
-    isExpired: isTimerExpired,
+    isExpired,
     resetAndStart: resetAndStartTimer,
     pause: pauseQuestionTimer,
-  } = useTimer(ADAPTIVE_TIMER_SECONDS);
+  } = useTimer(ADAPTIVE_TIMER_SECONDS, () => {
+    setExpired(previous => new Set(previous).add(currentQuestionIndex));
+  });
+  const isTimerExpired = isExpired || locked;
+  const canContinue = !!selectedAnswer || isTimerExpired;
 
   // Auto-start the generation if we have topics
   useEffect(() => {
@@ -92,14 +98,14 @@ function PlayQuizEngine() {
   // Keyboard navigation: ← previous, → next
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (state !== "playing") return;
+      if (state !== "playing" || e.repeat) return;
       if (e.key === "ArrowLeft") {
         prevQuestion();
       } else if (e.key === "ArrowRight") {
-        if (selectedAnswer) nextQuestion();
+        if (canContinue) nextQuestion();
       }
     },
-    [state, selectedAnswer, nextQuestion, prevQuestion]
+    [state, canContinue, nextQuestion, prevQuestion]
   );
 
   useEffect(() => {
@@ -108,13 +114,13 @@ function PlayQuizEngine() {
   }, [handleKeyDown]);
 
   useEffect(() => {
-    if (state !== "playing") {
+    if (state !== "playing" || locked) {
       pauseQuestionTimer();
       return;
     }
 
     resetAndStartTimer(ADAPTIVE_TIMER_SECONDS);
-  }, [currentQuestionIndex, state, pauseQuestionTimer, resetAndStartTimer]);
+  }, [currentQuestionIndex, state, locked, pauseQuestionTimer, resetAndStartTimer]);
 
   const currentQuestion = questions[currentQuestionIndex] ?? null;
   const isLastQuestion = currentQuestionIndex === totalQuestions - 1;
@@ -233,6 +239,7 @@ function PlayQuizEngine() {
             <Button
               onClick={() => {
                 startedRef.current = false;
+                setExpired(new Set());
                 reset();
                 startQuiz(streamParam, topicsArray, difficultyParam);
               }}
@@ -375,7 +382,7 @@ function PlayQuizEngine() {
             <span>of {totalQuestions}</span>
           </span>
           <QuizTimer
-            timeRemaining={timeRemaining}
+            timeRemaining={locked ? 0 : timeRemaining}
             totalTime={ADAPTIVE_TIMER_SECONDS}
             className="w-24 sm:w-32 shrink-0"
           />
@@ -421,6 +428,11 @@ function PlayQuizEngine() {
         </motion.div>
       </AnimatePresence>
 
+      {isTimerExpired && (
+        <p role="status" className="text-center text-sm text-muted-foreground">
+          {selectedAnswer ? "Time’s up. Your answer is locked." : "Time’s up. This question will count as skipped."}
+        </p>
+      )}
       {/* Actions */}
       <div className="session-actions">
         {/* Previous button */}
@@ -441,18 +453,16 @@ function PlayQuizEngine() {
         <div className="flex items-center gap-3">
           <Button
             onClick={nextQuestion}
-            disabled={!selectedAnswer || isTimerExpired}
+            disabled={!canContinue}
             size="sm"
             className="cursor-pointer h-11 px-4 text-sm disabled:opacity-40 gap-1.5"
             aria-label={isLastQuestion ? "Submit assessment" : "Next question"}
           >
-            {isTimerExpired
-              ? "Time's up!"
-              : isLastQuestion
+            {isLastQuestion
               ? "Submit Assessment"
               : "Next Question"}
             <ArrowRight className="h-3 w-3" />
-            {!isLastQuestion && !isTimerExpired && (
+            {!isLastQuestion && (
               <kbd className="hidden sm:inline-flex ml-1 items-center justify-center rounded border border-primary-foreground/20 bg-primary-foreground/10 px-1 font-sans text-[10px] font-medium text-primary-foreground/80 shadow-sm">Right</kbd>
             )}
           </Button>

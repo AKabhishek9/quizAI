@@ -19,7 +19,9 @@ import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { DifficultyBadge } from "@/components/quiz/difficulty-badge";
 import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { SkeletonStatsGrid, SkeletonCard } from "@/components/shared/skeleton-loader";
-import { getUserDashboard } from "@/lib/api-client";
+import Link from "next/link";
+import { Pagination } from "@/components/shared/pagination";
+import { getHistory, getUserDashboard } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
@@ -32,14 +34,19 @@ export default function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", user?.uid],
     queryFn: getUserDashboard,
     enabled: !authLoading && !!user,
   });
 
   const profile = data?.profile;
   const stats = data?.stats;
-  const history = data?.history;
+  const [page, setPage] = useState(1);
+  const history = useQuery({
+    queryKey: ["history", user?.uid, page],
+    queryFn: () => getHistory(page),
+    enabled: !authLoading && !!user,
+  });
 
   const displayName = user?.displayName || profile?.name || "Learner";
 
@@ -200,7 +207,7 @@ export default function ProfilePage() {
               accent={stats.currentStreak > 0}
             />
             <StatsCard title="Best Streak" value={`${stats.bestStreak}d`} icon={Trophy} />
-            <StatsCard title="Global Rank" value={`#${stats.rank}`} icon={Trophy} />
+            <StatsCard title="Weekly Rank" value={stats.rank ? `#${stats.rank}` : "Unranked"} icon={Trophy} />
           </div>
         </div>
       )}
@@ -217,7 +224,8 @@ export default function ProfilePage() {
 
         {/* Quiz History Table */}
         <TabsContent value="history">
-          <div className="learner-panel history-panel overflow-x-auto">
+          <div className="learner-panel history-panel">
+            <div className="overflow-x-auto">
             {/* Table */}
             <table className="w-full history-table text-left">
               <thead>
@@ -230,7 +238,7 @@ export default function ProfilePage() {
                 </tr>
               </thead>
               <tbody>
-                {history?.map((attempt, index) => (
+                {history.data?.items.map((attempt, index) => (
                   <motion.tr
                     key={attempt.id}
                     initial={{ opacity: 0 }}
@@ -239,7 +247,9 @@ export default function ProfilePage() {
                     className="border-b border-border last:border-0 hover:bg-muted/40 transition-colors"
                   >
                     <td className="px-6 py-3.5">
-                      <span className="text-sm font-medium text-foreground">{attempt.quizTitle}</span>
+                      <Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/quiz/review/${attempt.id}`}>
+                        {attempt.quizTitle}
+                      </Link>
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="stat-number text-sm text-foreground">{attempt.score}%</span>
@@ -249,18 +259,26 @@ export default function ProfilePage() {
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="text-sm text-muted-foreground truncate max-w-[200px] inline-block">
-                        {("topics" in attempt && Array.isArray(attempt.topics) && attempt.topics.join(", ")) || attempt.category || "General"}
+                        {attempt.topics?.join(", ") || "General"}
                       </span>
                     </td>
                     <td className="px-6 py-3.5">
-                      <span className="text-sm text-muted-foreground">{attempt.date}</span>
+                      <span className="text-sm text-muted-foreground">{new Date(attempt.date).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
                     </td>
                   </motion.tr>
                 ))}
               </tbody>
             </table>
 
-            {(!history || history.length === 0) && (
+            </div>
+            {history.isLoading && <p role="status" className="p-5 text-center text-sm">Loading history…</p>}
+            {history.isError && (
+              <div role="alert" className="p-5 text-center text-sm">
+                Couldn’t load history. <Button variant="outline" size="sm" onClick={() => history.refetch()}>Retry</Button>
+              </div>
+            )}
+            {history.data && <Pagination label="Quiz history" data={history.data} onChange={setPage} />}
+            {history.data?.total === 0 && (
               <div className="px-6 py-12 text-center">
                 <p className="text-sm text-muted-foreground">No quiz history yet. Start a quiz!</p>
               </div>
@@ -273,7 +291,7 @@ export default function ProfilePage() {
           {stats ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
               <div className="card-base p-6 flex flex-col min-w-0 lg:col-span-2">
-                <h3 className="panel-heading mb-6">Performance Trend</h3>
+                <h3 className="panel-heading mb-6">Last 10 sessions</h3>
                 <div className="relative w-full" style={{ height: 300 }}>
                   {stats.weeklyScores && stats.weeklyScores.length > 0 ? (
                     <PerformanceChart data={stats.weeklyScores} />
@@ -324,7 +342,7 @@ export default function ProfilePage() {
               {(() => {
                 const totalQuizzes = stats?.totalQuizzes ?? 0;
                 const bestStreak = Math.max(stats?.bestStreak ?? 0, stats?.currentStreak ?? 0);
-                const hasPerfect = (history ?? []).some((h) => h.score >= 100);
+                const hasPerfect = stats?.hasPerfect ?? false;
                 const level = profile?.level ?? 1;
                 const achievements = [
                   { id: "first_quiz", name: "First Steps", desc: "Complete your first quiz", current: Math.min(totalQuizzes, 1), goal: 1, Icon: Target },

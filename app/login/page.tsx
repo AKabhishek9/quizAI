@@ -20,6 +20,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 
+function signInDestination() {
+  const value = new URLSearchParams(window.location.search).get("returnUrl");
+  if (value?.startsWith("/") && !value.startsWith("//")) {
+    try {
+      const url = new URL(value, window.location.origin);
+      if (url.origin === window.location.origin && /^\/(dashboard|profile|leaderboard|quiz|result|settings)(\/|$)/.test(url.pathname)) {
+        return url.pathname + url.search + url.hash;
+      }
+    } catch { /* Fall back to the dashboard for malformed links. */ }
+  }
+  return "/dashboard";
+}
+
 export default function LoginPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -37,11 +50,11 @@ export default function LoginPage() {
   useEffect(() => {
     // Only auto-redirect if the user is verified, or if they signed in via Google (which auto-verifies)
     if (user && (user.emailVerified || !user.providerData.some((p) => p.providerId === "password"))) {
-      router.push("/dashboard");
+      router.replace(signInDestination());
     }
   }, [user, router]);
 
-  if (user) return null;
+  if (user && (user.emailVerified || !user.providerData.some(p => p.providerId === "password"))) return null;
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +74,6 @@ export default function LoginPage() {
           throw new Error("Please verify your email address before signing in. Check your inbox for the verification link.");
         }
         toast.success("Signed in successfully!");
-        router.push("/dashboard");
       } else {
         const result = await createUserWithEmailAndPassword(safeAuth, email, password);
         if (name) await updateProfile(result.user, { displayName: name });
@@ -109,7 +121,6 @@ export default function LoginPage() {
     if (!auth || !googleProvider) { setError("Google sign-in is unavailable"); setIsLoading(false); return; }
     try {
       await signInWithPopup(auth as unknown as Auth, googleProvider as unknown as GoogleAuthProvider);
-      router.push("/dashboard");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {

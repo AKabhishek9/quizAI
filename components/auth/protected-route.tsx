@@ -10,22 +10,14 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
+  const verified = user && (user.emailVerified || !user.providerData.some(p => p.providerId === "password"));
+
   useEffect(() => {
-    if (!loading) {
-      if (!user) {
-        // Not logged in at all
-        const returnUrl = encodeURIComponent(pathname);
-        router.push(`/login?returnUrl=${returnUrl}`);
-      } else {
-        // Logged in, but is it an unverified email/password account?
-        const isPasswordProvider = user.providerData.some((p: any) => p.providerId === "password");
-        if (isPasswordProvider && !user.emailVerified) {
-          // Send them back to login to see the "Please verify" message
-          router.push("/login");
-        }
-      }
+    if (!loading && !verified) {
+      const returnUrl = window.location.pathname + window.location.search + window.location.hash;
+      router.replace(`/login?returnUrl=${encodeURIComponent(returnUrl)}`);
     }
-  }, [user, loading, router, pathname]);
+  }, [verified, loading, router, pathname]);
 
   if (loading) {
     return (
@@ -38,7 +30,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) {
+  if (!verified) {
     return null;
   }
 

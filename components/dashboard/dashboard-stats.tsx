@@ -9,7 +9,7 @@ interface DashboardStatsProps {
     totalQuizzes: number;
     averageScore: number;
     currentStreak: number;
-    rank: number;
+    rank: number | null;
   };
   weeklyEvolution: number;
 }
@@ -35,8 +35,8 @@ export function DashboardStats({ stats, weeklyEvolution }: DashboardStatsProps) 
       className: "border-primary/30",
     },
     {
-      title: "Ranking",
-      value: `#${stats.rank}`,
+      title: "Weekly Rank",
+      value: stats.rank ? `#${stats.rank}` : "Unranked",
       icon: Trophy as unknown as LucideIcon,
     },
   ];

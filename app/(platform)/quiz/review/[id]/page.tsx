@@ -62,7 +62,7 @@ export default function ReviewPage({ params }: ReviewPageProps) {
                   const ar = a as Record<string, unknown>;
                   return {
                     isCorrect: Boolean(ar.isCorrect),
-                    selectedOption: Number(ar.selectedOption ?? 0),
+                    selectedOption: Number(ar.selectedOption ?? -1),
                     question: ar.question ? {
                       question: String((ar.question as Record<string, unknown>).question ?? ""),
                       options: Array.isArray((ar.question as Record<string, unknown>).options) ? ((ar.question as Record<string, unknown>).options as string[]) : [],
@@ -227,7 +227,7 @@ export default function ReviewPage({ params }: ReviewPageProps) {
               ) : (
                 <div className="flex items-center gap-1.5 text-destructive font-bold text-[10px] uppercase tracking-wider bg-destructive/10 px-2 py-1 rounded-md">
                    <XCircle className="h-3 w-3" />
-                   Incorrect
+                   {answer.selectedOption < 0 ? "Skipped" : "Incorrect"}
                 </div>
               )}
             </div>

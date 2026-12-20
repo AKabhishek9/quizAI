@@ -1,3 +1,6 @@
+import { UserModel } from "../models/User.js";
+import { QuizAttemptModel } from "../models/QuizAttempt.js";
+import { AppError } from "../lib/AppError.js";
 import { QuestionModel } from "../models/Question.js";
 import { DailyQuizModel } from "../models/DailyQuiz.js";
 import { generateQuestions } from "./ai.service.js";
@@ -74,7 +77,8 @@ export class DailyQuizService {
     this.isRefreshing = true;
     this.lastRefreshAttempt = nowTime;
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(now);
+    expiresAt.setUTCHours(24, 0, 0, 0);
 
     console.log(`[daily-quiz] Starting refresh cycle at ${now.toISOString()}...`);
 
@@ -155,7 +159,7 @@ export class DailyQuizService {
    * Fetches the 4 daily quizzes for the unified dashboard.
    */
   static async getDailyQuizzes() {
-    let quizzes = await DailyQuizModel.find({}).lean();
+    const quizzes = await DailyQuizModel.find({ expiresAt: { $gt: new Date() } }).lean();
     
     // Background Refresh: If DB is empty, trigger generation but don't block the response.
     if (quizzes.length === 0) {
@@ -192,6 +196,7 @@ export class DailyQuizService {
 
     return {
       quizzes: result,
+      serverTime: new Date(),
       expiresAt: globalExpiresAt
     };
   }
@@ -200,7 +205,7 @@ export class DailyQuizService {
    * Fetches a specific daily quiz by its category ID.
    */
   static async getDailyQuizByCategoryId(catId: string) {
-    const quiz = await DailyQuizModel.findOne({ category: catId }).lean();
+    const quiz = await DailyQuizModel.findOne({ category: catId, expiresAt: { $gt: new Date() } }).lean();
     if (!quiz) return null;
 
     const cat = CATEGORIES.find(c => c.id === catId);
@@ -209,6 +214,7 @@ export class DailyQuizService {
       _id: quiz._id,
       category: cat?.name || quiz.category,
       categoryKey: catId,
+      expiresAt: quiz.expiresAt,
       title: `Daily ${cat?.name || quiz.category}`,
       theme: cat?.theme || "indigo",
       questions: quiz.questions,
@@ -216,71 +222,85 @@ export class DailyQuizService {
     };
   }
 
-  /**
-   * Helper for the controller to get answer key for grading.
-   */
-  static async getDailyQuizAnswers(catId: string) {
-    const quiz = await DailyQuizModel.findOne({ category: catId }).select("questions");
-    if (!quiz) return null;
-
-    return quiz.questions.map((q: any) => ({
-      _id: q._id,
-      answer: q.answer,
-      question: q.question
-    }));
-  }
-
-  /**
-   * Updates the user's daily streak and awards XP.
-   */
-  static async updateUserStreak(userId: string, xpAmount: number = 50) {
-    const { UserModel } = await import("../models/User.js");
-    const user = await UserModel.findOne({ userId });
-    if (!user) return null;
-
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
-    // Award XP
-    const xpGained = xpAmount; 
-    const oldLevel = user.currentLevel;
-    user.xp = (user.xp || 0) + xpGained;
-
-    // Standard Leveling Logic: 100 XP per level (linear for simplicity)
-    const newLevel = Math.floor(user.xp / 100) + 1;
-    const didLevelUp = newLevel > oldLevel;
-    user.currentLevel = newLevel;
-
-    // Streak Logic (only once per day)
-    let streakIncremented = false;
-    if (user.lastActiveDate !== todayStr) {
-      const yesterday = new Date(today);
-      yesterday.setDate(today.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split("T")[0];
-
-      let newStreak = 1;
-      if (user.lastActiveDate === yesterdayStr) {
-        newStreak = (user.currentStreak || 0) + 1;
+  static async submit(userId: string, category: string, answers: { questionId: string; selectedOption: number }[]) {
+    const now = new Date();
+    const quiz = await DailyQuizModel.findOne({ category, expiresAt: { $gt: now } }).lean();
+    if (!quiz?.questions.length) {
+      throw new AppError("This quest has expired. Open today's quests to play again.", 409, "QUEST_EXPIRED");
+    }
+    const choices = new Map(answers.map(a => [a.questionId, a.selectedOption]));
+    if (choices.size !== answers.length || choices.size !== quiz.questions.length) {
+      throw new AppError("The daily question set has changed. Reload the quest.", 409, "QUEST_CHANGED");
+    }
+    const graded = quiz.questions.map(q => {
+      const selectedOption = choices.get(String(q._id));
+      if (selectedOption === undefined || selectedOption >= q.options.length) {
+        throw new AppError("The daily question set has changed. Reload the quest.", 409, "QUEST_CHANGED");
       }
-
-      user.currentStreak = newStreak;
-      if (newStreak > (user.bestStreak || 0)) {
-        user.bestStreak = newStreak;
-      }
-      user.lastActiveDate = todayStr;
-      streakIncremented = true;
+      return { questionId: q._id, selectedOption, isCorrect: selectedOption === q.answer, snapshot: q };
+    });
+    const correct = graded.filter(a => a.isCorrect).length;
+    const total = graded.length;
+    const score = Math.round(100 * correct / total);
+    const day = now.toISOString().slice(0, 10);
+    const dailyKey = day + ":" + category;
+    // Honor attempts from before dailyKey was introduced, including deployment day.
+    const previous = await QuizAttemptModel.exists({
+      userId, stream: "Daily Quest", topics: category, dailyKey: { $exists: false },
+      createdAt: { $gte: new Date(day) },
+    });
+    if (!previous) {
+      // Unique index and setOnInsert keep the first score even across concurrent submissions.
+      await QuizAttemptModel.updateOne({ userId, dailyKey }, { $setOnInsert: {
+        stream: "Daily Quest", topics: [category], score, totalQuestions: total,
+        difficulty: 3, answers: graded, createdAt: now,
+      } }, { upsert: true });
     }
 
-    await user.save();
-
+    const amount = total >= 20 ? 100 : 50;
+    const streak = await this.awardOnce(userId, category, now, previous ? 0 : amount);
     return {
-      currentStreak: user.currentStreak,
-      bestStreak: user.bestStreak,
-      isNewStreak: streakIncremented,
-      xpGained,
-      totalXp: user.xp,
-      currentLevel: user.currentLevel,
-      didLevelUp
+      score, correct, total, streak,
+      results: graded.map(a => ({
+        question: a.snapshot.question, isCorrect: a.isCorrect,
+        correctAnswer: a.snapshot.answer, userAnswer: a.selectedOption,
+      })),
+    };
+  }
+
+  // Store one date per category. A retry can finish a previously interrupted award
+  // without incrementing XP twice. The streak and level change in the same write.
+  private static async awardOnce(userId: string, category: string, now: Date, amount: number) {
+    const day = now.toISOString().slice(0, 10);
+    const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
+    const field = "dailyAwards." + category;
+    await UserModel.updateOne({ userId }, { $setOnInsert: { userId } }, { upsert: true });
+    const before = amount ? await UserModel.findOneAndUpdate(
+      { userId, $or: [{ [field]: { $exists: false } }, { [field]: { $lt: day } }] },
+      [
+        { $set: {
+          [field]: day,
+          xp: { $add: [{ $ifNull: ["$xp", 0] }, amount] },
+          currentStreak: { $switch: {
+            branches: [
+              { case: { $eq: ["$lastActiveDate", day] }, then: "$currentStreak" },
+              { case: { $eq: ["$lastActiveDate", yesterday] }, then: { $add: ["$currentStreak", 1] } },
+            ], default: 1,
+          } },
+          lastActiveDate: day,
+        } },
+        { $set: {
+          currentLevel: { $add: [{ $floor: { $divide: ["$xp", 100] } }, 1] },
+          bestStreak: { $max: ["$bestStreak", "$currentStreak"] },
+        } },
+      ], { new: false }
+    ) : null;
+    const user = await UserModel.findOne({ userId }).orFail();
+    return {
+      currentStreak: user.currentStreak, bestStreak: user.bestStreak,
+      isNewStreak: !!before && before.lastActiveDate !== day,
+      xpGained: before ? amount : 0, totalXp: user.xp, currentLevel: user.currentLevel,
+      didLevelUp: !!before && Math.floor((before.xp + amount) / 100) + 1 > before.currentLevel,
     };
   }
 }

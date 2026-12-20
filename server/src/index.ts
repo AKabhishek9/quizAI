@@ -113,7 +113,7 @@ async function main() {
   cron.schedule("0 0 * * *", async () => {
     console.log("[cron] Running daily quiz refresh...");
     await DailyQuizService.refreshDailyQuizzes();
-  });
+  }, { timezone: "UTC" });
 }
 
 main().catch(console.error);

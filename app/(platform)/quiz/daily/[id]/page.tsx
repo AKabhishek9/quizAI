@@ -2,7 +2,7 @@
 
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, RotateCcw, Trophy, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuizOption } from "@/components/quiz/quiz-option";
@@ -29,7 +29,9 @@ export default function DailyQuizPlayPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [streakUpdated, setStreakUpdated] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [refreshCountdown, setRefreshCountdown] = useState("");
+  const client = useQueryClient();
+  const [saveError, setSaveError] = useState("");
+  const [saveAttempt, setSaveAttempt] = useState(0);
 
   const {
     state,
@@ -61,21 +63,6 @@ export default function DailyQuizPlayPage({
 
   const [streakInfo, setStreakInfo] = useState<{ currentStreak: number; bestStreak: number } | null>(null);
 
-  useEffect(() => {
-    const updateCountdown = () => {
-      const now = new Date();
-      const midnight = new Date(now);
-      midnight.setHours(24, 0, 0, 0);
-      const distance = midnight.getTime() - now.getTime();
-      const hours = Math.floor(distance / (1000 * 60 * 60));
-      const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-      setRefreshCountdown(`${hours}h ${minutes}m`);
-    };
-
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 60000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     async function load() {
@@ -133,16 +120,20 @@ export default function DailyQuizPlayPage({
   // Handle submission when quiz ends
   useEffect(() => {
     if (state === "completed" && !streakUpdated && quiz) {
-      const formattedAnswers = Object.entries(answers).map(([qId, optId]) => ({
-        questionId: qId,
-        selectedOption: parseInt(optId as string, 10)
+      const formattedAnswers = quiz.questions.map(({ id: questionId }) => ({
+        questionId,
+        selectedOption: Number(answers[questionId] ?? -1),
       }));
 
       const submit = async () => {
+        setSaveError("");
         setIsSubmitting(true);
         try {
           const response = await submitDailyQuizSolution(id, formattedAnswers);
           setStreakUpdated(true);
+          for (const key of ["dashboard", "history", "leaderboard"]) {
+            void client.invalidateQueries({ queryKey: [key] });
+          }
           setStreakInfo(response.streak);
           
           if (response.streak?.didLevelUp) {
@@ -153,7 +144,9 @@ export default function DailyQuizPlayPage({
             setShowLevelUp(true);
           } else {
             toast.success(
-              response.streak
+              response.streak?.xpGained === 0
+                ? "Practice complete. Your first score and XP are unchanged."
+                : response.streak
                 ? `Daily quest complete! Day ${response.streak.currentStreak} streak, +${response.streak.xpGained} XP`
                 : "Daily quest complete!",
               {
@@ -162,14 +155,14 @@ export default function DailyQuizPlayPage({
             );
           }
         } catch (error) {
-          console.error("Streak update failed:", error);
+          setSaveError(error instanceof Error ? error.message : "Couldn’t save your score.");
         } finally {
           setIsSubmitting(false);
         }
       };
       submit();
     }
-  }, [state, streakUpdated, quiz, id, answers]);
+  }, [state, streakUpdated, quiz, id, answers, client, saveAttempt]);
 
   if (loading) {
     return (
@@ -186,11 +179,7 @@ export default function DailyQuizPlayPage({
         <p className="text-xs text-muted-foreground mt-1">
           This daily quest has expired or doesn&apos;t exist.
         </p>
-        {refreshCountdown && (
-          <p className="text-xs text-muted-foreground mt-2">
-            Next daily refresh in {refreshCountdown}.
-          </p>
-        )}
+
         <div className="mt-5 flex flex-col sm:flex-row justify-center gap-2">
           <Button
             onClick={() => setRetryNonce((value) => value + 1)}
@@ -227,12 +216,12 @@ export default function DailyQuizPlayPage({
       <QuizIdleState
         isDaily={true}
         title={`Daily Quest`}
-        description={`Complete this ${quiz.questions.length}-question challenge to maintain your daily streak and earn bonus XP.`}
+        description={`Your first completion today counts toward your streak, XP and rank. Replays are for practice.`}
         questionCount={quiz.questions.length}
         timePerQuestion={totalTime}
         themeClass={currentTheme}
         themeName={quiz.theme}
-        xpReward={50}
+        xpReward={quiz.questions.length >= 20 ? 100 : 50}
         onStart={startQuiz}
         onBack={() => router.back()}
       />
@@ -241,6 +230,19 @@ export default function DailyQuizPlayPage({
 
   /* ── Completed ── */
   if (state === "completed") {
+    if (!streakUpdated) {
+      return (
+        <section className="learner-panel status-panel">
+          {saveError ? (
+            <>
+              <p role="alert">{saveError}</p>
+              <Button onClick={() => setSaveAttempt(n => n + 1)}>Retry saving</Button>
+              <Button variant="outline" onClick={() => router.push("/quiz")}>Daily quests</Button>
+            </>
+          ) : <p role="status">Saving your result…</p>}
+        </section>
+      );
+    }
     const results = getResults();
     return (
       <QuizCompletedState

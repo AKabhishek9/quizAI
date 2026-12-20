@@ -1,11 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useDailyQuizzes } from "@/hooks/use-daily-quizzes";
 import { motion } from "framer-motion";
 import { Zap, Brain, Calculator, Globe, Clock, type LucideIcon } from "lucide-react";
-import { getDailyQuizzes } from "@/lib/api-client";
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { useMemo } from "react";
 
 const CATEGORY_MAP: Record<string, { icon: LucideIcon; label: string }> = {
   general_knowledge: { icon: Globe, label: "General Knowledge" },
@@ -15,10 +14,7 @@ const CATEGORY_MAP: Record<string, { icon: LucideIcon; label: string }> = {
 };
 
 export function DailyQuizWidget() {
-  const { data: dailyQuizzes, isLoading } = useQuery({
-    queryKey: ["daily-quizzes"],
-    queryFn: getDailyQuizzes,
-  });
+  const { dailyQuizzes, timeLeft, isLoading, isError, refetch } = useDailyQuizzes();
 
   const quizzes = useMemo(() => {
     return dailyQuizzes
@@ -29,31 +25,6 @@ export function DailyQuizWidget() {
       : [];
   }, [dailyQuizzes]);
 
-  const [timeLeft, setTimeLeft] = useState<string>("");
-
-  useEffect(() => {
-    if (!quizzes.length || !quizzes[0].expiresAt) return;
-
-    const expiresAt = new Date(quizzes[0].expiresAt).getTime();
-    
-    const updateCountdown = () => {
-      const now = new Date().getTime();
-      const distance = expiresAt - now;
-
-      if (distance < 0) {
-        setTimeLeft("Refreshing…");
-        return;
-      }
-
-      const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-      setTimeLeft(`${hours}h ${minutes}m`);
-    };
-
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 60000);
-    return () => clearInterval(interval);
-  }, [quizzes]);
 
   return (
     <section className="learner-panel daily-quests">
@@ -65,7 +36,7 @@ export function DailyQuizWidget() {
         {timeLeft && (
           <div className="flex items-center gap-1 text-sm font-semibold text-muted-foreground">
             <Clock className="w-3 h-3" />
-            <span>{timeLeft === "Refreshing…" ? timeLeft : `Resets in ${timeLeft}`}</span>
+            <span>Resets in {timeLeft}</span>
           </div>
         )}
       </div>
@@ -76,6 +47,8 @@ export function DailyQuizWidget() {
             <div key={i} className="h-14 rounded-lg bg-muted/40 animate-pulse" />
           ))}
         </div>
+      ) : isError ? (
+        <button className="text-sm underline" onClick={() => refetch()}>Couldn’t load quests. Retry</button>
       ) : quizzes.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/20 bg-muted/20 p-4 text-center">
           <Clock className="h-4 w-4 text-muted-foreground" />
@@ -99,7 +72,7 @@ export function DailyQuizWidget() {
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-semibold text-foreground leading-tight">{config.label}</p>
                       <p className="text-xs text-muted-foreground leading-snug mt-0.5">
-                        {quiz.questions?.length ?? 10} questions
+                        {quiz.questionCount} questions
                       </p>
                     </div>
                   </div>

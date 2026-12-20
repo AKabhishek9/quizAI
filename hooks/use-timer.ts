@@ -21,6 +21,7 @@ export function useTimer(
 ): UseTimerReturn {
   const [timeRemaining, setTimeRemaining] = useState(durationSeconds);
   const [isRunning, setIsRunning] = useState(false);
+  const remaining = useRef(durationSeconds);
   // Generation counter: bumped on every reset so the interval effect always re-fires
   const [generation, setGeneration] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -54,7 +55,8 @@ export function useTimer(
   const reset = useCallback(
     (newDuration?: number) => {
       clearTimer();
-      setTimeRemaining(newDuration ?? durationSeconds);
+      remaining.current = newDuration ?? durationSeconds;
+      setTimeRemaining(remaining.current);
       setIsRunning(false);
       setGeneration((g) => g + 1);
     },
@@ -64,7 +66,8 @@ export function useTimer(
   const resetAndStart = useCallback(
     (newDuration?: number) => {
       clearTimer();
-      setTimeRemaining(newDuration ?? durationSeconds);
+      remaining.current = newDuration ?? durationSeconds;
+      setTimeRemaining(remaining.current);
       setIsRunning(true);
       setGeneration((g) => g + 1);
     },
@@ -74,16 +77,15 @@ export function useTimer(
   useEffect(() => {
     if (!isRunning) return;
 
+    const deadline = Date.now() + remaining.current * 1000;
     intervalRef.current = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          clearTimer();
-          setIsRunning(false);
-          onExpireRef.current?.();
-          return 0;
-        }
-        return prev - 1;
-      });
+      remaining.current = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeRemaining(remaining.current);
+      if (remaining.current === 0) {
+        clearTimer();
+        setIsRunning(false);
+        onExpireRef.current?.();
+      }
     }, 1000);
 
     return clearTimer;

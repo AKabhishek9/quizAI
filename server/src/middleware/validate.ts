@@ -53,7 +53,7 @@ export const SubmitQuizSchema = z.object({
     .array(
       z.object({
         questionId: z.string().regex(/^[a-f0-9]{24}$/, "Invalid question ID format"),
-        selectedOption: z.number().int().min(0).max(5),
+        selectedOption: z.number().int().min(-1).max(5),
       })
     )
     .min(1, "At least one answer is required")
@@ -68,8 +68,8 @@ export const DailySubmitSchema = z.object({
   answers: z
     .array(
       z.object({
-        questionId: z.string().min(1, "Question ID is required"),
-        selectedOption: z.number().int().min(0).max(5),
+        questionId: z.string().regex(/^[a-f0-9]{24}$/),
+        selectedOption: z.number().int().min(-1).max(5),
       })
     )
     .min(1, "At least one answer is required")

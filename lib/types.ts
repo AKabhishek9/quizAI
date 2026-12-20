@@ -86,7 +86,8 @@ export interface UserStats {
   averageScore: number;
   currentStreak: number;
   bestStreak: number;
-  rank: number;
+  rank: number | null;
+  hasPerfect: boolean;
   totalCorrect: number;
   totalQuestions: number;
   categoryPerformance: CategoryPerformance[];

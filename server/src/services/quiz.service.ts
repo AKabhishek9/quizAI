@@ -1,3 +1,4 @@
+import { DailyQuizModel } from "../models/DailyQuiz.js";
 import mongoose from "mongoose";
 import { QuestionModel } from "../models/Question.js";
 import { UserModel, MAX_ATTEMPTED } from "../models/User.js";
@@ -277,7 +278,9 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
     topics: uniqueTopics.length > 0 ? uniqueTopics : ["General"],
     score: Math.round(accuracy * 100),
     totalQuestions: total,
-    difficulty: prevLevel,
+    difficulty: questions.length
+      ? Math.round(questions.reduce((sum, q) => sum + q.difficulty, 0) / questions.length)
+      : 3,
     answers: attemptAnswers
   });
 
@@ -300,25 +303,31 @@ export async function getQuizAttemptById(attemptId: string) {
   const attempt = await QuizAttemptModel.findById(attemptId).lean();
   if (!attempt) return null;
 
-  // We need to fetch the full question objects for each answer in the attempt
-  const questionIds = (attempt.answers || []).map(a => a.questionId);
-  const questions = await QuestionModel.find({ _id: { $in: questionIds } }).lean();
-  const questionMap = new Map(questions.map(q => [String(q._id), q]));
+  // Older daily attempts can still use a live daily set or a library fallback.
+  const questionIds = attempt.answers.filter(a => !a.snapshot).map(a => a.questionId);
+  const questions = questionIds.length
+    ? await QuestionModel.find({ _id: { $in: questionIds } }).lean() : [];
+  const daily = questionIds.length && attempt.stream === "Daily Quest"
+    ? await DailyQuizModel.find({ "questions._id": { $in: questionIds } }).lean() : [];
+  const questionMap = new Map([...questions, ...daily.flatMap(d => d.questions)]
+    .map(q => [String(q._id), q]));
 
   // Combine attempt data with full question details
   return {
     ...attempt,
     _id: String(attempt._id),
     answers: (attempt.answers || []).map(a => {
-      const q = questionMap.get(String(a.questionId));
+      const { snapshot, ...answer } = a;
+      const q = snapshot ?? questionMap.get(String(a.questionId));
       return {
-        ...a,
+        ...answer,
         question: q ? {
           question: q.question,
           options: q.options,
           answer: q.answer,
           concept: q.concept,
-          topic: q.topic
+          topic: q.topic,
+          explanation: q.explanation,
         } : null
       };
     })

@@ -6,54 +6,32 @@ import { getLeaderboard } from "@/lib/api-client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/providers/auth-provider";
 
-interface LeaderboardUser {
-  userId: string;
-  name: string;
-  totalScore: number;
-  totalQuizzes: number;
-  avgAccuracy: number;
-  level: number;
-  rank: number;
-}
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Pagination } from "@/components/shared/pagination";
 
 export default function LeaderboardPage() {
   const { user: currentUser } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [users, setUsers] = useState<LeaderboardUser[]>([]);
+  const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
-  const [fetchError, setFetchError] = useState(false);
-
+  const [search, setSearch] = useState("");
   useEffect(() => {
-    let cancelled = false;
-    async function fetchLeaderboard() {
-      setFetchError(false);
-      setLoading(true);
-      try {
-        const data = await getLeaderboard();
-        if (!cancelled) {
-          const rankedData = data.map((u, i) => ({
-            ...u,
-            rank: i + 1,
-          })) as LeaderboardUser[];
-          setUsers(rankedData);
-        }
-      } catch {
-        if (!cancelled) setFetchError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    fetchLeaderboard();
-    return () => { cancelled = true; };
-  }, []);
+    const timeout = setTimeout(() => {
+      setPage(1);
+      setSearch(searchTerm.trim());
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [searchTerm]);
 
-  const filteredUsers = users.filter((u) =>
-    u.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
-  );
-
-  const topThree = users.slice(0, 3);
-
-  const myRank = users.find(player => player.userId === currentUser?.uid)?.rank;
+  const standings = useQuery({
+    queryKey: ["leaderboard", currentUser?.uid, page, search],
+    queryFn: () => getLeaderboard(page, search),
+    enabled: !!currentUser,
+    placeholderData: keepPreviousData,
+  });
+  const topThree = standings.data?.leaders ?? [];
+  const myRank = standings.data?.myRank;
+  const filteredUsers = standings.data?.items ?? [];
+  const fetchError = standings.isError;
 
   return (
     <div className="learner-page leaderboard-page">
@@ -62,18 +40,18 @@ export default function LeaderboardPage() {
           <h1 className="page-title">Leaderboard</h1>
           <p className="page-intro">Standings by total quiz score over the past week.</p>
         </div>
-        {myRank && <p className="personal-rank">Your rank <strong>#{myRank}</strong></p>}
+        {standings.data && <p className="personal-rank">Your rank <strong>{myRank ? `#${myRank}` : "Unranked"}</strong></p>}
       </header>
-      {loading ? (
+      {standings.isPending ? (
         <div className="leaders-grid" aria-label="Loading standings" aria-busy="true">
           {[1, 2, 3].map(n => <Skeleton key={n} className="h-36 rounded-2xl" />)}
         </div>
-      ) : fetchError || !users.length ? (
+      ) : fetchError || !topThree.length ? (
         <section className="learner-panel status-panel" role={fetchError ? "alert" : "status"}>
           <Trophy size={30} aria-hidden="true" />
           <h2 className="panel-heading">{fetchError ? "Standings unavailable" : "No scores yet"}</h2>
           <p>{fetchError ? "We couldn’t load this week’s scores. Please try again." : "Complete a quiz to record a score for this week."}</p>
-          {fetchError && <button className="study-button" onClick={() => window.location.reload()}>Retry</button>}
+          {fetchError && <button className="study-button" onClick={() => standings.refetch()}>Retry</button>}
         </section>
       ) : (
         <>
@@ -91,10 +69,10 @@ export default function LeaderboardPage() {
               <h2 id="standings-heading" className="panel-heading">Weekly standings</h2>
               <label className="ranking-search"><Search size={17} aria-hidden="true" />
                 <span className="sr-only">Search players</span>
-                <input type="search" placeholder="Search players" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+                <input type="search" maxLength={80} placeholder="Search all players" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
               </label>
             </div>
-            <table aria-label="Leaderboard standings">
+            <table aria-label="Leaderboard standings" aria-busy={standings.isFetching}>
               <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Score</th><th scope="col">Accuracy</th></tr></thead>
               <tbody>
                 {filteredUsers.map(player => (
@@ -108,7 +86,8 @@ export default function LeaderboardPage() {
                 ))}
               </tbody>
             </table>
-            {!filteredUsers.length && <p className="ranking-empty" role="status">No players match “{searchTerm}”.</p>}
+            {!filteredUsers.length && <p className="ranking-empty" role="status">No players match “{search}”.</p>}
+            {standings.data && <Pagination label="Weekly standings" data={standings.data} onChange={setPage} />}
           </section>
         </>
       )}

@@ -23,7 +23,7 @@ export function StreakBadge({
 }) {
   const { user, loading } = useAuth();
   const { data } = useQuery({
-    queryKey: ["dashboard"],
+    queryKey: ["dashboard", user?.uid],
     queryFn: getUserDashboard,
     enabled: !loading && !!user,
     staleTime: 60_000,
