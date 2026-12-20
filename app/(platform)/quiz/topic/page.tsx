@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getQuizzes } from "@/lib/api-client";
+import { descriptions, modes, type Mode } from "@/lib/study";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS: Record<string, string[]> = {
@@ -32,6 +33,9 @@ function TopicSelectionEngine() {
   const searchParams = useSearchParams();
   const stream = searchParams.get("stream") || "Tech & Software";
 
+  const [mode, setMode] = useState<Mode>("adaptive");
+  const [count, setCount] = useState(10);
+  const [timer, setTimer] = useState(90);
   const [topics, setTopics] = useState<string[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyLabel>("medium");
@@ -85,11 +89,13 @@ function TopicSelectionEngine() {
   };
 
   const generateQuiz = () => {
-    if (topics.length === 0) return;
-    const topicsParam = encodeURIComponent(topics.join(","));
-    router.push(
-      `/quiz/play?stream=${encodeURIComponent(stream)}&topics=${topicsParam}&difficulty=${difficulty}`
-    );
+    if (!topics.length && mode !== "revision") return;
+    const params = new URLSearchParams({
+      stream, topics: topics.join(","), difficulty, mode,
+      count: String(mode === "mock" ? 20 : count),
+      timer: String(mode === "exam" ? 0 : timer),
+    });
+    router.push("/quiz/play?" + params);
   };
 
   return (
@@ -121,6 +127,13 @@ function TopicSelectionEngine() {
         transition={{ delay: 0.2 }}
         className="card-base p-4 sm:p-6 space-y-6"
       >
+        <div className="space-y-3">
+          <h2 className="font-semibold">Quiz mode</h2>
+          <div className="mode-grid">{(Object.keys(modes) as Mode[]).map(key =>
+            <button type="button" key={key} aria-pressed={key === mode} onClick={() => setMode(key)}>{modes[key]}</button>)}</div>
+          <p className="text-sm text-muted-foreground">{descriptions[mode]}</p>
+        </div>
+        {mode !== "revision" && <>
         <div className="space-y-3">
           <label className="font-heading text-sm font-medium text-foreground">
             Search or Type Custom Topic
@@ -224,7 +237,8 @@ function TopicSelectionEngine() {
           </div>
         </div>
 
-        <div className="space-y-3">
+        </>}
+        {mode !== "revision" && <div className="space-y-3">
           <label className="font-heading text-sm font-medium text-foreground">
             Suggested for {stream}
           </label>
@@ -241,6 +255,20 @@ function TopicSelectionEngine() {
               </button>
             ))}
           </div>
+        </div>}
+        <div className="flex flex-wrap gap-5">
+          {mode !== "mock" && <label className="flex flex-col gap-2 text-sm font-semibold">
+            {mode === "revision" ? "Maximum questions" : "Questions"}
+            <select className="study-select" value={count} onChange={e => setCount(Number(e.target.value))}>
+              {[5,10,20].map(n => <option key={n} value={n}>{n} questions</option>)}
+            </select>
+          </label>}
+          {!["speed","mock","duel","exam"].includes(mode) && <label className="flex flex-col gap-2 text-sm font-semibold">
+            Timer per question
+            <select className="study-select" value={timer} onChange={e => setTimer(Number(e.target.value))}>
+              {[0,30,60,90,120].map(n => <option key={n} value={n}>{n ? n + " seconds" : "No timer"}</option>)}
+            </select>
+          </label>}
         </div>
 
         <div className="pt-6 border-t border-border flex flex-col-reverse sm:flex-row gap-3 sm:justify-between sm:items-center">
@@ -253,10 +281,10 @@ function TopicSelectionEngine() {
           </Button>
           <Button
             onClick={generateQuiz}
-            disabled={topics.length === 0}
+            disabled={topics.length === 0 && mode !== "revision"}
             className="h-10 px-8 font-medium"
           >
-            Generate Quiz
+            {mode === "duel" ? "Create room" : mode === "revision" ? "Start revision" : "Generate Quiz"}
             <ArrowRight className="ml-2 w-4 h-4" />
           </Button>
         </div>

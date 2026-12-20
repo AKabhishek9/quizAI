@@ -45,10 +45,12 @@ export const GetQuizSchema = z.object({
     .min(1, "At least one topic is required")
     .max(10, "Maximum 10 topics allowed"),
   difficulty: z.number().int().min(1).max(5).optional(),
+  count: z.union([z.literal(5), z.literal(10), z.literal(20)]).optional(),
   useFallback: z.boolean().optional(),
 });
 
 export const SubmitQuizSchema = z.object({
+  sessionId: z.string().uuid().optional(),
   answers: z
     .array(
       z.object({

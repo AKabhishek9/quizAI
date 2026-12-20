@@ -1,224 +1,135 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
-import { generateQuiz, submitQuizAnswers } from "@/lib/api-client";
-import type { ApiSubmitResponse, ApiQuestion } from "@/lib/api-client";
-import { toPlayableQuestion, optionIdToIndex } from "@/lib/transforms";
-import type { Question } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { generateQuiz, getQuizJobStatus, request, submitQuizAnswers, type ApiQuestion, type ApiSubmitResponse } from "@/lib/api-client";
+import { drafts, modes, saveDraft, type Draft, type Mode } from "@/lib/study";
 
-export type DifficultyLabel = "easy" | "medium" | "hard";
+export function newSession(questions: ApiQuestion[], mode: Mode, topics: string[], stream: string, timer: number): Draft {
+  const now = Date.now();
+  const seconds = ["speed", "mock", "duel", "exam"].includes(mode) ? 0 : timer;
+  const limit = mode === "mock" ? 1200 : mode === "speed" ? 120 : seconds;
+  return {
+    id: crypto.randomUUID(), topics, stream, mode, questions, seconds, index: 0, savedAt: now,
+    choices: questions.map(() => -1), eliminated: questions.map(() => []), flags: [],
+    feedback: questions.map(() => null), remaining: questions.map(() => seconds),
+    deadline: limit ? now + limit * 1000 : 0,
+  };
+}
 
-/** Maps user-facing difficulty label to the numeric 1-5 scale used by the backend */
-function difficultyToNumber(label: DifficultyLabel): number {
-  switch (label) {
-    case "easy":   return 1;
-    case "medium": return 3;
-    case "hard":   return 5;
+async function prepare(uid: string, params: URLSearchParams) {
+  const resume = params.get("resume");
+  if (resume) {
+    const session = drafts(uid).find(d => d.id === resume);
+    if (!session) throw new Error("This saved quiz is unavailable. Saved quizzes last seven days on this device.");
+    return session;
   }
-}
-
-type AdaptiveQuizState = "idle" | "loading" | "playing" | "submitting" | "completed" | "error";
-
-interface UseAdaptiveQuizReturn {
-  state: AdaptiveQuizState;
-  error: string | null;
-  questions: Question[];
-  currentQuestionIndex: number;
-  /** The currently displayed answer (from persisted map or live selection) */
-  selectedAnswer: string | null;
-  answers: Map<string, string>;
-  totalQuestions: number;
-  result: ApiSubmitResponse | null;
-  startQuiz: (stream: string, topics: string[], difficulty?: DifficultyLabel, useFallback?: boolean) => Promise<void>;
-  selectAnswer: (optionId: string) => void;
-  nextQuestion: () => void;
-  prevQuestion: () => void;
-  submitToBackend: () => Promise<void>;
-  reset: () => void;
-}
-
-export function useAdaptiveQuiz(): UseAdaptiveQuizReturn {
-  const client = useQueryClient();
-  const [state, setState] = useState<AdaptiveQuizState>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
-  // answers is the single source of truth: questionId → optionId
-  const [answers, setAnswers] = useState<Map<string, string>>(new Map());
-  const [result, setResult] = useState<ApiSubmitResponse | null>(null);
-
-  const rawQuestionsRef = useRef<ApiQuestion[]>([]);
-
-  const startQuiz = useCallback(async (
-    stream: string,
-    topics: string[],
-    difficulty: DifficultyLabel = "medium",
-    useFallback: boolean = false
-  ) => {
-    setState("loading");
-    setError(null);
-    setQuestions([]);
-    setCurrentQuestionIndex(0);
-    setSelectedAnswer(null);
-    setAnswers(new Map());
-    setResult(null);
-
-    try {
-      // Single request — the backend handles AI generation synchronously.
-      // No polling needed; the backend will block until questions are ready.
-      const numericDifficulty = difficultyToNumber(difficulty);
-      let response = await generateQuiz(stream, topics, numericDifficulty, useFallback);
-
-      // If the backend returned a jobId, it means generation is happening in background.
-      // We must poll until it's ready.
-      if (response.status === "generating" && response.jobId) {
-        console.log("[ai] Received jobId, starting polling:", response.jobId);
-        
-        let jobFinished = false;
-        let attempts = 0;
-        const maxAttempts = 30; // 30 * 2s = 60s max polling
-
-        while (!jobFinished && attempts < maxAttempts) {
-          await new Promise(r => setTimeout(r, 2000));
-          attempts++;
-          
-          const { getQuizJobStatus } = await import("@/lib/api-client");
-          const job = await getQuizJobStatus(response.jobId!);
-          
-          if (job.status === "done" && job.result) {
-            response = { questions: job.result };
-            jobFinished = true;
-          } else if (job.status === "failed") {
-            throw new Error(job.error || "AI generation failed in background");
-          }
-        }
-
-        if (!jobFinished) {
-          throw new Error("AI generation is taking longer than expected. Please try retrying or checking back later.");
-        }
-      }
-
-      if (!response.questions || response.questions.length === 0) {
-        setError("No questions generated. Try different topics or try again.");
-        setState("error");
-        return;
-      }
-
-      rawQuestionsRef.current = response.questions;
-      setQuestions(response.questions.map(toPlayableQuestion));
-      setState("playing");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load quiz");
-      setState("error");
+  const name = params.get("mode") || "adaptive";
+  const mode = Object.hasOwn(modes, name) ? name as Mode : "adaptive";
+  const topics = (params.get("topics") || "").split(",").map(s => s.trim()).filter(Boolean);
+  const stream = params.get("stream") || "General";
+  const count = mode === "mock" ? 20 : [5,10,20].includes(Number(params.get("count"))) ? Number(params.get("count")) : 10;
+  const requested = Number(params.get("timer") ?? 90);
+  const timer = [0,30,60,90,120].includes(requested) ? requested : 90;
+  if (mode === "revision") {
+    const questions = await request<ApiQuestion[]>("/study/revision");
+    if (!questions.length) throw new Error("You have no missed custom questions to revise. Try a new quiz instead.");
+    return newSession(questions.slice(0, count), mode, ["Missed questions"], "Revision", timer);
+  }
+  if (!topics.length) throw new Error("Choose a topic before starting your quiz.");
+  const difficulty = params.get("difficulty");
+  const payload = await generateQuiz(stream, topics, difficulty === "easy" ? 1 : difficulty === "hard" ? 5 : 3, false, count);
+  let questions = payload.questions;
+  if (payload.jobId) {
+    for (let i = 0; i < 30; i++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const job = await getQuizJobStatus(payload.jobId);
+      if (job.status === "done") { questions = job.result; break; }
+      if (job.status === "failed") break;
     }
-  }, []);
+  }
+  if (!questions?.length) throw new Error("No questions available yet. Try again or choose another topic.");
+  if (mode === "mock" && questions.length < count) throw new Error("There aren’t enough questions for a full mock test. Try another topic.");
+  return newSession(questions.slice(0, count), mode, topics, stream, timer);
+}
 
-  const selectAnswer = useCallback((optionId: string) => {
-    setSelectedAnswer(optionId);
-  }, []);
+export function useAdaptiveQuiz(uid: string, query: string) {
+  const client = useQueryClient();
+  const [session, setSession] = useState<Draft>();
+  const [result, setResult] = useState<ApiSubmitResponse>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [room, setRoom] = useState("");
+  const [retry, setRetry] = useState(0);
+  const started = useRef<Promise<Draft> | null>(null);
+  const submitting = useRef(false);
+  const warned = useRef(false);
 
-  const submitWithAnswers = useCallback(async (allAnswers: Map<string, string>) => {
-    setState("submitting");
-    setError(null);
+  useEffect(() => {
+    let mounted = true;
+    const params = new URLSearchParams(query);
+    if (params.has("room")) { setRoom(params.get("room") || "invalid"); return; }
+    started.current ??= prepare(uid, params);
+    started.current.then(async draft => {
+      if (!mounted) return;
+      if (draft.mode === "duel") {
+        const { code } = await request<{code:string}>("/study/rooms", {
+          method: "POST", body: JSON.stringify({ ids: draft.questions.map(q => q._id) }),
+        });
+        if (mounted) setRoom(code);
+      } else setSession(draft);
+    }).catch(err => { if (mounted) setError(err.message); });
+    return () => { mounted = false; };
+  }, [uid, query, retry]);
 
+  useEffect(() => {
+    if (!session || result) return;
+    if (!saveDraft(uid, session) && !warned.current) {
+      warned.current = true;
+      toast.error("Device storage unavailable. Keep this tab open to finish.");
+    }
+  }, [session, uid, result]);
+
+  const finish = useCallback(async (draft: Draft) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    const final = { ...draft, pending: true, savedAt: Date.now() };
+    saveDraft(uid, final);
+    setBusy(true);
+    setSession(final);
+    setError("");
     try {
-      // Include timed-out blanks in the denominator and preserve the question order.
-      const submissionAnswers = questions.map(({ id: questionId }) => {
-        const optionId = allAnswers.get(questionId);
-        return { questionId, selectedOption: optionId ? optionIdToIndex(optionId) : -1 };
+      const questions = draft.mode === "survival" ? draft.questions.slice(0, draft.index + 1) : draft.questions;
+      const response = await submitQuizAnswers({
+        sessionId: draft.id,
+        answers: questions.map((q, i) => ({ questionId: q._id, selectedOption: draft.choices[i] })),
       });
-
-      const response = await submitQuizAnswers({ answers: submissionAnswers });
-      for (const key of ["dashboard", "history", "leaderboard"]) {
+      saveDraft(uid, final, true);
+      setResult(response);
+      for (const key of ["dashboard","history","leaderboard","revision"]) {
         void client.invalidateQueries({ queryKey: [key] });
       }
-      toast.success(`Quiz complete! +${response.xpAwarded} XP earned`);
-      setResult(response);
-      setState("completed");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to submit quiz");
-      setState("error");
+      setError(err instanceof Error ? err.message : "Check your connection and retry.");
+    } finally {
+      setBusy(false);
+      submitting.current = false;
     }
-  }, [client, questions]);
+  }, [uid, client]);
 
-  /**
-   * Save the current answer (if any) and advance to next question.
-   * On the last question, persists answer and submits.
-   */
-  const nextQuestion = useCallback(() => {
-    const questionId = questions[currentQuestionIndex]?.id;
+  useEffect(() => {
+    if (!session?.pending || result || busy || !error) return;
+    const recover = () => { void finish(session); };
+    window.addEventListener("online", recover);
+    return () => window.removeEventListener("online", recover);
+  }, [session, busy, result, error, finish]);
 
-    // Persist whichever answer is selected (may be null if user skips — we allow that on prev/next)
-    const updatedAnswers = new Map(answers);
-    if (questionId && selectedAnswer) {
-      updatedAnswers.set(questionId, selectedAnswer);
-    }
-    setAnswers(updatedAnswers);
-
-    if (currentQuestionIndex < questions.length - 1) {
-      // Move forward — restore any prior answer for the next question
-      const nextId = questions[currentQuestionIndex + 1]?.id;
-      setSelectedAnswer(nextId ? (updatedAnswers.get(nextId) ?? null) : null);
-      setCurrentQuestionIndex((prev) => prev + 1);
-    } else {
-      // Last question — submit
-      submitWithAnswers(updatedAnswers);
-    }
-  }, [selectedAnswer, currentQuestionIndex, questions, answers, submitWithAnswers]);
-
-  /**
-   * Save the current answer and go back one question, restoring the prior answer.
-   */
-  const prevQuestion = useCallback(() => {
-    if (currentQuestionIndex <= 0) return;
-
-    const questionId = questions[currentQuestionIndex]?.id;
-
-    // Persist current answer before going back
-    const updatedAnswers = new Map(answers);
-    if (questionId && selectedAnswer) {
-      updatedAnswers.set(questionId, selectedAnswer);
-    }
-    setAnswers(updatedAnswers);
-
-    // Restore the prior question's answer
-    const prevId = questions[currentQuestionIndex - 1]?.id;
-    setSelectedAnswer(prevId ? (updatedAnswers.get(prevId) ?? null) : null);
-    setCurrentQuestionIndex((prev) => prev - 1);
-  }, [selectedAnswer, currentQuestionIndex, questions, answers]);
-
-  const submitToBackend = useCallback(async () => {
-    await submitWithAnswers(answers);
-  }, [answers, submitWithAnswers]);
-
-  const reset = useCallback(() => {
-    setState("idle");
-    setError(null);
-    setQuestions([]);
-    setCurrentQuestionIndex(0);
-    setSelectedAnswer(null);
-    setAnswers(new Map());
-    setResult(null);
-    rawQuestionsRef.current = [];
-  }, []);
-
-  return {
-    state,
-    error,
-    questions,
-    currentQuestionIndex,
-    selectedAnswer,
-    answers,
-    totalQuestions: questions.length,
-    result,
-    startQuiz,
-    selectAnswer,
-    nextQuestion,
-    prevQuestion,
-    submitToBackend,
-    reset,
-  };
+  function retryRequest() {
+    if (session?.pending) { void finish(session); return; }
+    started.current = null;
+    setError("");
+    setRetry(n => n+1);
+  }
+  return { session, setSession, result, room, busy, error, retryRequest, finish };
 }

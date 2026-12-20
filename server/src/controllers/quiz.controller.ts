@@ -25,7 +25,8 @@ export const getQuiz = async (
       stream: String(stream), 
       topics: Array.isArray(topics) ? topics.map(String) : [String(topics)], 
       difficulty, 
-      useFallback 
+      count: req.body.count,
+      useFallback
     });
 
     
@@ -209,7 +210,8 @@ export const getQuizJobStatus = async (
       data: {
         status: job.status,
         error: job.error,
-        result: (job as any).result, // The generated questions
+        result: job.result?.map(({ _id, question, options, concept, topic, difficulty }) =>
+          ({ _id, question, options, concept, topic, difficulty })),
       }
     });
 

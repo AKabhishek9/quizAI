@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuizOption } from "@/components/quiz/quiz-option";
+import { QuestionText } from "./question-text";
 import { QuizTimer } from "@/components/quiz/quiz-timer";
 import { DifficultyBadge } from "@/components/quiz/difficulty-badge";
 import { ProgressBar } from "@/components/dashboard/progress-bar";
@@ -104,7 +105,7 @@ export function QuizPlayingState({
           className="question-sheet"
         >
 
-          <h1 className="question-title">{currentQuestion?.text}</h1>
+          <h1 className="question-title"><QuestionText text={currentQuestion?.text ?? ""}/></h1>
 
           <div className={cn("space-y-3", isDaily && "mt-auto relative z-10")} role="radiogroup" aria-label="Answer options">
             {currentQuestion?.options.map((option) => (
@@ -155,7 +156,7 @@ export function QuizPlayingState({
                   "text-muted-foreground leading-relaxed",
                   isDaily ? "text-[13px]" : "text-sm"
                 )}>
-                  {currentQuestion.explanation}
+                  <QuestionText text={currentQuestion.explanation}/>
                 </p>
               </motion.div>
             )}

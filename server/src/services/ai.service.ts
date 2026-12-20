@@ -221,7 +221,7 @@ These questions MUST strictly belong to the specified Topics.`;
       const newToSave = newPool.filter(q => q._isNew);
       if (newToSave.length > 0) {
         const cleaned = newToSave.map(({ _isNew, ...rest }) => rest);
-        QuestionModel.insertMany(cleaned).catch(err => logger.error("[ai] DB Insert Error:", err));
+        await QuestionModel.insertMany(cleaned);
       }
     }
   }

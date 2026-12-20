@@ -1,4 +1,5 @@
 "use client";
+import { QuestionText } from "@/components/quiz/question-text";
 
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
@@ -233,7 +234,7 @@ export default function ReviewPage({ params }: ReviewPageProps) {
             </div>
 
             <h4 className="text-[15px] font-medium leading-relaxed mb-6">
-              {answer.question?.question || "Question content unavailable"}
+              <QuestionText text={answer.question?.question || "Question content unavailable"}/>
             </h4>
 
             <div className="space-y-2.5">
@@ -261,7 +262,7 @@ export default function ReviewPage({ params }: ReviewPageProps) {
                         )}>
                             {String.fromCharCode(65 + optIdx)}
                         </span>
-                        {opt}
+                        <QuestionText text={opt}/>
                     </div>
                     {isCorrectAnswer && (
                         <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
@@ -280,7 +281,7 @@ export default function ReviewPage({ params }: ReviewPageProps) {
                   Explanation
                 </p>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  {answer.question.explanation}
+                  <QuestionText text={answer.question.explanation}/>
                 </p>
               </div>
             )}

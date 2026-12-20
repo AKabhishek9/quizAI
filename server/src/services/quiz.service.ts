@@ -1,3 +1,4 @@
+import { AppError } from "../lib/AppError.js";
 import { DailyQuizModel } from "../models/DailyQuiz.js";
 import mongoose from "mongoose";
 import { QuestionModel } from "../models/Question.js";
@@ -8,7 +9,7 @@ import { logger } from "../utils/logger.js";
 import { fetchWeakQuestions, fetchRandomQuestions, type SelectionCriteria } from "../utils/quiz-selection.js";
 import { gradeQuizAnswers, updateConceptStats, calculateXPAwarded } from "../utils/quiz-scoring.js";
 
-const QUIZ_SIZE = 10;
+const DEFAULT_SIZE = 10;
 
 /* ──────────────────────────────────────────────
  * GET QUIZ — Adaptive question selection
@@ -25,6 +26,7 @@ export async function getDynamicQuiz({
   stream,
   topics,
   difficulty,
+  count: QUIZ_SIZE = DEFAULT_SIZE,
   useFallback = false,
 }: DynamicQuizRequest): Promise<QuizResponse> {
   // Get or create user
@@ -175,13 +177,11 @@ export async function getDynamicQuiz({
 export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse> {
   const { userId, answers } = payload;
 
-  // Idempotency check: prevent double-submit within 10 seconds
-  const recentAttempt = await QuizAttemptModel.findOne({
-    userId,
-    createdAt: { $gte: new Date(Date.now() - 10000) }
-  });
-  if (recentAttempt) {
-    throw new Error("Duplicate submission detected. Please wait before submitting again.");
+  // Retries carry the original session ID. Two unrelated short quizzes are independent.
+  const sessionId = payload.sessionId;
+  if (sessionId) {
+    const saved = await QuizAttemptModel.findOne({ userId, sessionId }).lean();
+    if (saved?.receipt) return { ...saved.receipt, attemptId: String(saved._id) } as SubmitResponse;
   }
 
   // Get user
@@ -190,26 +190,18 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
     user = await UserModel.create({ userId });
   }
 
-  // Fetch the questions. Some might be ObjectIds (DB), some might be UUIDs (AI).
-  const mongoIds: mongoose.Types.ObjectId[] = [];
-  const stringIds: string[] = [];
-  
-  for (const a of answers) {
-    if (/^[a-f0-9]{24}$/.test(a.questionId)) {
-      mongoIds.push(new mongoose.Types.ObjectId(a.questionId));
-    } else {
-      stringIds.push(a.questionId);
-    }
-  }
-
-  const questions = await QuestionModel.find({ 
-    $or: [
-      { _id: { $in: mongoIds } },
-      { _id: { $in: stringIds } }
-    ] 
+  const questions = await QuestionModel.find({
+    _id: { $in: answers.map(a => a.questionId) },
   }).lean();
 
   const questionMap = new Map(questions.map((q) => [String(q._id), q]));
+
+  if (questionMap.size !== answers.length || answers.some(a => {
+    const q = questionMap.get(a.questionId);
+    return !q || a.selectedOption >= q.options.length;
+  })) {
+    throw new AppError("The question set is invalid or no longer available.", 400, "INVALID_SET");
+  }
 
   // Grade
   // Prepare questions for grading utility
@@ -238,13 +230,11 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
 
   // Award XP
   const prevLevel = user.currentLevel || 1;
-  const xpAwarded = calculateXPAwarded(accuracy);
+  const xpAwarded = answers.some(a => a.selectedOption >= 0) ? calculateXPAwarded(accuracy) : 0;
   user.xp = (user.xp ?? 0) + xpAwarded;
   const newLevel = Math.floor(user.xp / 100) + 1;
   const levelChange = newLevel - prevLevel;
   user.currentLevel = Math.max(1, newLevel);
-
-  await user.save();
 
   // Create a QuizAttempt historical record for the dashboard
   // Smart Topic Normalization: If all questions share one primary topic, use it as the title.
@@ -272,33 +262,36 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
     };
   });
 
-  const attempt = await QuizAttemptModel.create({
-    userId,
-    stream: streamTitle, 
-    topics: uniqueTopics.length > 0 ? uniqueTopics : ["General"],
-    score: Math.round(accuracy * 100),
-    totalQuestions: total,
-    difficulty: questions.length
-      ? Math.round(questions.reduce((sum, q) => sum + q.difficulty, 0) / questions.length)
-      : 3,
-    answers: attemptAnswers
-  });
-
-  return {
-    score: correct,
-    total,
-    accuracy: Math.round(accuracy * 100),
-    levelChange,
-    newLevel: user.currentLevel,
-    xpAwarded,
-    attemptId: String(attempt._id),
-    conceptBreakdown: Array.from(conceptTally.entries()).map(([concept, t]) => ({
-      concept,
-      correct: t.correct,
-      total: t.total,
-    })),
+  const receipt = {
+    score: correct, total, accuracy: Math.round(accuracy * 100),
+    levelChange, newLevel: user.currentLevel, xpAwarded,
+    conceptBreakdown: Array.from(conceptTally.entries()).map(([concept, t]) => ({ concept, ...t })),
   };
+  let attempt;
+  try {
+    attempt = await QuizAttemptModel.create({
+      userId, sessionId, receipt, stream: streamTitle,
+      topics: uniqueTopics.length > 0 ? uniqueTopics : ["General"],
+      score: receipt.accuracy, totalQuestions: total,
+      difficulty: Math.round(questions.reduce((sum, q) => sum + q.difficulty, 0) / questions.length),
+      answers: attemptAnswers,
+    });
+  } catch (error) {
+    if (sessionId && error instanceof mongoose.mongo.MongoServerError && error.code === 11000) {
+      const saved = await QuizAttemptModel.findOne({ userId, sessionId }).lean();
+      if (saved?.receipt) return { ...saved.receipt, attemptId: String(saved._id) } as SubmitResponse;
+    }
+    throw error;
+  }
+  try {
+    await user.save();
+  } catch (error) {
+    await QuizAttemptModel.deleteOne({ _id: attempt._id, userId });
+    throw error;
+  }
+  return { ...receipt, attemptId: String(attempt._id) };
 }
+
 export async function getQuizAttemptById(attemptId: string) {
   const attempt = await QuizAttemptModel.findById(attemptId).lean();
   if (!attempt) return null;

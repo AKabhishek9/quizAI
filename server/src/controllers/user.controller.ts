@@ -24,6 +24,11 @@ interface UserStatsResponse {
   bestStreak: number;
   rank: number | null;
   hasPerfect: boolean;
+  bestScore: number;
+  dailyGoal: number;
+  today: string;
+  activity: { date: string; quizzes: number; correct: number; questions: number; answered: number }[];
+  weakConcepts: CategoryPerformance[];
   totalQuestions: number;
   totalCorrect: number;
   weeklyScores: { day: string; score: number }[];
@@ -118,7 +123,7 @@ export const getUserDashboard = async (
       await user.save();
     }
 
-    const [attempts, [lifetime], [standing]] = await Promise.all([
+    const [attempts, [lifetime], [standing], activity] = await Promise.all([
       recentAttempts(userId),
       QuizAttemptModel.aggregate([
         { $match: { userId } },
@@ -134,6 +139,22 @@ export const getUserDashboard = async (
         } },
       ]),
       QuizAttemptModel.aggregate([...weeklyRanks(), { $match: { _id: userId } }]),
+      QuizAttemptModel.aggregate([
+        { $match: { userId, createdAt: { $gte: new Date(Date.parse(todayStr) - 90 * 86400000) } } },
+        { $group: {
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" } },
+          quizzes: { $sum: 1 },
+          questions: { $sum: "$totalQuestions" },
+          answered: { $sum: { $size: { $filter: {
+            input: { $ifNull: ["$answers", []] }, as: "a", cond: { $gte: ["$$a.selectedOption", 0] },
+          } } } },
+          correct: { $sum: { $size: { $filter: {
+            input: { $ifNull: ["$answers", []] }, as: "a", cond: "$$a.isCorrect",
+          } } } },
+        } },
+        { $sort: { _id: 1 } },
+        { $project: { _id: 0, date: "$_id", quizzes: 1, questions: 1, answered: 1, correct: 1 } },
+      ]),
     ]);
     
     // 1. Compile User Profile
@@ -174,6 +195,11 @@ export const getUserDashboard = async (
       totalQuizzes: lifetime?.totalQuizzes ?? 0,
       averageScore: Math.round(lifetime?.averageScore ?? 0),
       hasPerfect: lifetime?.bestScore === 100,
+      bestScore: lifetime?.bestScore ?? 0,
+      dailyGoal: user.dailyGoal ?? 20,
+      today: todayStr,
+      activity,
+      weakConcepts: categoryPerformance.filter(item => item.percentage < 70).slice(-3).reverse(),
       currentStreak: user.currentStreak || 0,
       bestStreak: user.bestStreak || 0,
       rank: standing?.rank ?? null,

@@ -8,6 +8,7 @@ import { PageTransition } from "@/components/shared/page-transition";
 import { Container } from "@/components/layout/container";
 import { isImmersiveRoute } from "@/components/layout/nav-config";
 import "./learner.css";
+import "./study.css";
 import { cn } from "@/lib/utils";
 
 export default function PlatformLayout({

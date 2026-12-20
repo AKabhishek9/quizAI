@@ -1,5 +1,6 @@
 "use client";
 
+import { QuestionText } from "./question-text";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Check, X } from "lucide-react";
@@ -87,7 +88,7 @@ export function QuizOption({
         isThisCorrectAnswer ? "text-success" :
         isThisWrongSelected ? "text-destructive" :
         "text-muted-foreground"
-      )}>{option.text}</span>
+      )}><QuestionText text={option.text}/></span>
     </motion.button>
   );
 }

@@ -9,6 +9,8 @@ const quizAttemptSchema = new Schema(
     totalQuestions: { type: Number, required: true },
     difficulty: { type: Number, required: true },
     dailyKey: String,
+    sessionId: String,
+    receipt: Schema.Types.Mixed,
     answers: {
       type: [
         {
@@ -33,6 +35,10 @@ const quizAttemptSchema = new Schema(
     timestamps: false,
   }
 );
+
+quizAttemptSchema.index({ userId: 1, sessionId: 1 }, {
+  unique: true, partialFilterExpression: { sessionId: { $type: "string" } },
+});
 
 // Only daily submissions use a reward key. Existing and adaptive attempts remain unrestricted.
 quizAttemptSchema.index({ userId: 1, dailyKey: 1 }, {

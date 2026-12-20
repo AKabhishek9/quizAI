@@ -10,12 +10,6 @@ interface RecentActivityProps {
   attempts: QuizAttempt[];
 }
 
-function statusLabel(score: number) {
-  if (score >= 80) return "Completed";
-  if (score >= 50) return "Mixed";
-  return "Incomplete";
-}
-
 function scoreColour(score: number) {
   if (score >= 80) return "text-success";
   if (score >= 50) return "text-primary";
@@ -24,6 +18,7 @@ function scoreColour(score: number) {
 
 function relativeTime(dateStr: string) {
   try {
+    if (Math.abs(Date.now() - Date.parse(dateStr)) < 60000) return "Just now";
     return formatDistanceToNowStrict(new Date(dateStr), { addSuffix: true });
   } catch {
     return "";
@@ -53,7 +48,6 @@ export function RecentActivity({ attempts }: RecentActivityProps) {
 
       <ul className="flex flex-col">
         {attempts.slice(0, 5).map((attempt, index) => {
-          const status = statusLabel(attempt.score);
           const time = relativeTime(attempt.date);
           return (
             <motion.li
@@ -72,9 +66,9 @@ export function RecentActivity({ attempts }: RecentActivityProps) {
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium leading-tight text-foreground" title={attempt.quizTitle}>
-                  {attempt.quizTitle}
+                  <Link className="hover:underline" href={`/quiz/review/${attempt.id}`}>{attempt.quizTitle}</Link>
                 </p>
-                <p className="text-xs text-muted-foreground leading-none mt-0.5">{status}</p>
+                <p className="text-xs text-muted-foreground leading-none mt-0.5">{attempt.totalQuestions} questions</p>
               </div>
 
               <div className="shrink-0 text-right">

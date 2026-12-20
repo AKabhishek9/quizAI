@@ -1,5 +1,8 @@
 // Run after npm run build with QUIZ_TEST_URI pointing to a local MongoDB server.
 import test from "node:test";
+import express from "express";
+import { once } from "node:events";
+import studyRouter from "../dist/routes/study.routes.js";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
@@ -67,6 +70,66 @@ test("learner data", async t => {
     assert.equal(review.answers[0].question.explanation, q.explanation);
     assert.equal(review.answers[1].selectedOption, -1);
   });
+  await t.test("a repeated submission counts once, and skipped answers do not advance the daily goal", async () => {
+    const docs = await Questions.find().limit(2);
+    const payload = { userId: "custom", sessionId: randomUUID(), answers: docs.map((q,i) => ({questionId: String(q._id), selectedOption: i-1})) };
+    const responses = await Promise.all(Array.from({length: 4}, () => submitQuiz(payload)));
+    assert.equal(new Set(responses.map(r => r.attemptId)).size, 1);
+    const { stats } = await read(getUserDashboard, "custom");
+    assert.equal(stats.totalQuizzes, 2);
+    assert.equal(stats.dailyGoal, 20);
+    assert.deepEqual(stats.activity, [{ date: stats.today, questions: 4, correct: 2, quizzes: 2, answered: 2 }]);
+    assert.equal(stats.weakConcepts[0].percentage, 50);
+    assert.equal((await Users.findOne({ userId: "custom" })).xp, 100);
+  });
+
+  await t.test("revision, feedback, reports and private two-player rounds", async subtest => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => { req.user = { uid: req.headers.player }; next(); });
+    app.use(studyRouter);
+    app.use((err, _req, res, _next) => res.status(err.statusCode || 500).json({ error: err.message }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    subtest.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const send = async (player, path, body, status = 200) => {
+      const response = await fetch("http://127.0.0.1:" + server.address().port + path, {
+        method: body ? "POST" : "GET", headers: { player, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await response.json();
+      assert.equal(response.status, status, json.error);
+      return json.data;
+    };
+    const missed = await send("custom", "/revision");
+    assert.equal(missed.length, 1);
+    assert.equal(missed[0].answer, undefined);
+    assert.deepEqual(await send("other", "/revision"), []);
+    const questionId = missed[0]._id;
+    assert.equal((await send("custom", "/check", {questionId, choice: 1})).answer, 0);
+    await send("custom", "/report", {questionId, reason:"Typo"});
+    assert.equal(await mongoose.model("QuestionReport").countDocuments(), 1);
+    const { code } = await send("custom", "/rooms", { ids:[questionId] });
+    const path = "/rooms/" + code;
+    const host = await send("custom", path, { action:"status" });
+    assert.equal(host.start, 0);
+    const guest = await send("guest", path, { action:"join" });
+    assert.ok(guest.start > 0);
+    await send("third", path, {action:"join"}, 404);
+    await send("custom", path, {action:"finish", choices:[0]}, 400);
+    await mongoose.model("StudyRoom").updateOne({ code }, { start: new Date(Date.now()-500) });
+    const live = await send("guest", path, { action:"status" });
+    assert.equal(live.questions[0]._id, questionId);
+    assert.equal(live.questions[0].answer, undefined);
+    assert.equal((await send("guest", path, {action:"finish", choices:[1]})).score, 0);
+    assert.equal((await send("guest", path, {action:"finish", choices:[0]})).score, 0);
+    const final = await send("custom", path, {action:"finish", choices:[0]});
+    assert.deepEqual([final.score, final.opponent], [1,0]);
+  });
+
   await t.test("concurrent daily submissions, practice, snapshots, rollover and second category", async () => {
     const create = category => Daily.create({ category, questions: [q], expiresAt: new Date(Date.now() + 600000) });
     const quiz = await create("maths");

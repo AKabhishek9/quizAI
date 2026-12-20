@@ -88,10 +88,23 @@ export interface UserStats {
   bestStreak: number;
   rank: number | null;
   hasPerfect: boolean;
+  bestScore: number;
+  today: string;
+  dailyGoal: number;
+  activity: StudyDay[];
+  weakConcepts: CategoryPerformance[];
   totalCorrect: number;
   totalQuestions: number;
   categoryPerformance: CategoryPerformance[];
   weeklyScores: WeeklyScore[];
+}
+
+export interface StudyDay {
+  date: string;
+  quizzes: number;
+  questions: number;
+  answered: number;
+  correct: number;
 }
 
 export interface CategoryPerformance {

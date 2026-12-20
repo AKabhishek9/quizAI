@@ -1,22 +1,19 @@
 "use client";
 
-import { useEffect, useState, Suspense, useMemo, useRef, useCallback } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, ArrowLeft, AlertCircle, Loader2, TrendingUp, TrendingDown, Minus, Cpu } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight, ArrowLeft, Loader2, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { QuizOption } from "@/components/quiz/quiz-option";
-import { QuizTimer } from "@/components/quiz/quiz-timer";
 import Link from "next/link";
 import { QuizCelebration } from "@/components/quiz/quiz-celebration";
 import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { ErrorBoundary } from "@/components/shared/error-boundary";
 import { useAdaptiveQuiz } from "@/hooks/use-adaptive-quiz";
-import { useTimer } from "@/hooks/use-timer";
-import type { DifficultyLabel } from "@/hooks/use-adaptive-quiz";
+import { StudyPlayer } from "@/components/quiz/study-player";
+import { Duel } from "@/components/quiz/duel";
+import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
-
-const ADAPTIVE_TIMER_SECONDS = 90;
 
 /** Animated count-up for a final number (e.g. accuracy). Respects reduced motion. */
 function CountUp({ value, suffix = "", durationMs = 600 }: { value: number; suffix?: string; durationMs?: number }) {
@@ -49,213 +46,30 @@ function CountUp({ value, suffix = "", durationMs = 600 }: { value: number; suff
   );
 }
 
-function PlayQuizEngine() {
+
+function PlayQuizEngine({uid, query}: {uid: string; query: string}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const streamParam = searchParams.get("stream") || "General";
-  const topicsParam = searchParams.get("topics") || "";
-  const difficultyParam = (searchParams.get("difficulty") || "medium") as DifficultyLabel;
-  const topicsArray = useMemo(() => (topicsParam ? topicsParam.split(",") : []), [topicsParam]);
-
-  const {
-    state,
-    error,
-    questions,
-    currentQuestionIndex,
-    selectedAnswer,
-    totalQuestions,
-    result,
-    startQuiz,
-    selectAnswer,
-    nextQuestion,
-    prevQuestion,
-    reset,
-  } = useAdaptiveQuiz();
-
-  const startedRef = useRef(false);
-  const [expired, setExpired] = useState<Set<number>>(new Set());
-  const locked = expired.has(currentQuestionIndex);
-  const {
-    timeRemaining,
-    isExpired,
-    resetAndStart: resetAndStartTimer,
-    pause: pauseQuestionTimer,
-  } = useTimer(ADAPTIVE_TIMER_SECONDS, () => {
-    setExpired(previous => new Set(previous).add(currentQuestionIndex));
-  });
-  const isTimerExpired = isExpired || locked;
-  const canContinue = !!selectedAnswer || isTimerExpired;
-
-  // Auto-start the generation if we have topics
-  useEffect(() => {
-    if (!startedRef.current && state === "idle" && topicsArray.length > 0) {
-      startedRef.current = true;
-      startQuiz(streamParam, topicsArray, difficultyParam);
-    }
-  }, [state, topicsArray, streamParam, difficultyParam, startQuiz]);
-
-  // Keyboard navigation: ← previous, → next
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (state !== "playing" || e.repeat) return;
-      if (e.key === "ArrowLeft") {
-        prevQuestion();
-      } else if (e.key === "ArrowRight") {
-        if (canContinue) nextQuestion();
-      }
-    },
-    [state, canContinue, nextQuestion, prevQuestion]
+  const { session, setSession, finish, room, result, busy, error, retryRequest } = useAdaptiveQuiz(uid, query);
+  if (room) return <Duel uid={uid} code={room} host={!new URLSearchParams(query).has("room")}/>;
+  if (error || (session?.pending && !result && !busy)) return (
+    <section className="learner-panel status-panel max-w-lg my-12 mx-auto">
+      <h1 className="panel-heading">{session?.pending ? "Finish saving your result" : "Quiz unavailable"}</h1>
+      <p role="alert">{error || "Retry to save your answers."}</p>
+      <button className="study-button" onClick={retryRequest}>{session?.pending ? "Retry saving" : "Try again"}</button>
+      <Link className="study-link" href="/quiz/stream">Choose another quiz</Link>
+      <Link className="study-link" href="/dashboard">Dashboard</Link>
+    </section>
   );
-
-  useEffect(() => {
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyDown]);
-
-  useEffect(() => {
-    if (state !== "playing" || locked) {
-      pauseQuestionTimer();
-      return;
-    }
-
-    resetAndStartTimer(ADAPTIVE_TIMER_SECONDS);
-  }, [currentQuestionIndex, state, locked, pauseQuestionTimer, resetAndStartTimer]);
-
-  const currentQuestion = questions[currentQuestionIndex] ?? null;
-  const isLastQuestion = currentQuestionIndex === totalQuestions - 1;
-  const isFirstQuestion = currentQuestionIndex === 0;
-
-  // Elapsed counter so user can see AI is working
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (state !== "loading") {
-      setElapsed(0);
-      return;
-    }
-    setElapsed(0);
-    const id = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [state]);
-
-  /* ── Idle (Fallback if no params) ── */
-  if (state === "idle") {
-    if (!topicsArray.length) {
-      return <section className="player-status learner-panel"><h1 className="page-title">Choose a quiz topic</h1><p>Select a subject to start a practice session.</p><Link className="study-button" href="/quiz/stream">Choose a subject</Link></section>;
-    }
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="flex flex-col items-center justify-center h-[50vh] space-y-4"
-      >
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-        <p className="text-sm font-medium text-muted-foreground">Preparing your session…</p>
-      </motion.div>
-    );
-  }
-
-  /* ── Loading / Generating / Submitting ── */
-  if (state === "loading" || state === "submitting") {
-    const isGenerating = state === "loading";
-    const steps = [
-      "Analyzing your performance",
-      "Selecting weak concepts",
-      "Building your questions",
-    ];
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="player-status learner-panel"
-      >
-        <div className="relative">
-          <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full animate-pulse" />
-          <div className="relative bg-card border border-border p-4 rounded-2xl shadow-xl">
-            {isGenerating ? (
-              <Cpu className="h-8 w-8 text-primary animate-pulse" />
-            ) : (
-              <Loader2 className="h-8 w-8 text-primary animate-spin" />
-            )}
-          </div>
-        </div>
-        <div>
-          <h3 className="text-lg font-medium tracking-tight mb-1 font-heading">
-            {isGenerating ? "Generating your quiz" : "Analyzing your results"}
-          </h3>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {isGenerating
-              ? "Tailoring questions to your level. This can take up to 30 seconds."
-              : "Calculating your adaptive metrics…"}
-          </p>
-        </div>
-
-        {isGenerating && (
-          <div className="w-full max-w-[16rem] space-y-2 text-left">
-            {steps.map((step, i) => (
-              <motion.div
-                key={step}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 + i * 0.2, duration: 0.4 }}
-                className="flex items-center gap-2.5"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-                <span className="text-xs text-muted-foreground">{step}</span>
-              </motion.div>
-            ))}
-            <p className="pt-1 text-[11px] font-mono text-primary/70 tabular-nums">
-              {elapsed}s elapsed…
-            </p>
-          </div>
-        )}
-      </motion.div>
-    );
-  }
-
-  /* ── Error ── */
-  if (state === "error") {
-    return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="max-w-md mx-auto text-center py-16"
-      >
-        <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-8 text-center">
-          <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-3" />
-          <h2 className="text-base font-semibold text-foreground mb-1 font-heading">Failed to load quiz</h2>
-          <p className="text-sm text-muted-foreground mb-5">
-            {error || "An unexpected error occurred. The AI generation might have timed out."}
-          </p>
-          <div className="flex justify-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push("/quiz/stream")}
-              className="cursor-pointer h-8 text-xs"
-            >
-              Change Topics
-            </Button>
-            <Button
-              onClick={() => {
-                startedRef.current = false;
-                setExpired(new Set());
-                reset();
-                startQuiz(streamParam, topicsArray, difficultyParam);
-              }}
-              size="sm"
-              className="cursor-pointer h-8 text-xs"
-            >
-              Retry Generation
-            </Button>
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
-
+  if (busy || !session) return (
+    <section className="learner-panel status-panel mx-auto my-16 max-w-md" role="status">
+      <Loader2 className="animate-spin"/>
+      <h1 className="panel-heading">{busy ? "Saving your results" : "Preparing your quiz"}</h1>
+      {!busy && <p>This can take a minute for a new topic.</p>}
+      <Link href="/dashboard" className="study-link">Back to dashboard</Link>
+    </section>
+  );
   /* ── Completed ── */
-  if (state === "completed" && result) {
+  if (result && session) {
     return (
       <motion.div
         initial={{ opacity: 0, scale: 0.98 }}
@@ -267,7 +81,7 @@ function PlayQuizEngine() {
         <div className="text-center">
           <h1 className="page-title">Quiz results</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            We have analyzed your performance across {topicsArray.length} topics.
+            {session.topics.join(" · ")} · +{result.xpAwarded} XP
           </p>
         </div>
 
@@ -352,7 +166,7 @@ function PlayQuizEngine() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => router.push("/quiz/topic?stream=" + encodeURIComponent(streamParam))}
+            onClick={() => router.push("/quiz/topic?stream=" + encodeURIComponent(session.stream))}
             className="cursor-pointer h-9 text-sm"
           >
             Mix New Topics
@@ -369,159 +183,24 @@ function PlayQuizEngine() {
     );
   }
 
-  /* ── Playing ── */
-  return (
-    <div className="session-layout">
-      {/* Top bar */}
-      <aside className="session-rail" aria-label="Quiz progress">
-        <p className="cover-label">Adaptive practice</p>
-        <h2>{streamParam}</h2>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium tabular-nums shrink-0">
-            Question {currentQuestionIndex + 1}{" "}
-            <span>of {totalQuestions}</span>
-          </span>
-          <QuizTimer
-            timeRemaining={locked ? 0 : timeRemaining}
-            totalTime={ADAPTIVE_TIMER_SECONDS}
-            className="w-24 sm:w-32 shrink-0"
-          />
-        </div>
-        <ProgressBar
-          value={(currentQuestionIndex / totalQuestions) * 100}
-          showPercentage={false}
-          size="sm"
-        />
-        <p className="rail-note">You’ll see your score and explanations at the end of the quiz.</p>
-      </aside>
-      <div className="session-main">
 
-      {/* Question */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentQuestionIndex}
-          initial={{ opacity: 0, x: 12 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -12 }}
-          transition={{ duration: 0.2 }}
-          className="question-sheet"
-        >
-          <p className="question-meta">{currentQuestion?.topic}
-            {currentQuestion?.difficulty && <span>Level {currentQuestion.difficulty}</span>}
-          </p>
-          <h1 className="question-title">{currentQuestion?.text}</h1>
-
-          <div className="space-y-2" role="radiogroup" aria-label="Answer options">
-            {currentQuestion?.options.map((option) => (
-              <QuizOption
-                key={option.id}
-                option={option}
-                isSelected={selectedAnswer === option.id}
-                isCorrect={null}
-                isRevealed={false}
-                correctOptionId={""}
-                onSelect={selectAnswer}
-                disabled={isTimerExpired}
-              />
-            ))}
-          </div>
-        </motion.div>
-      </AnimatePresence>
-
-      {isTimerExpired && (
-        <p role="status" className="text-center text-sm text-muted-foreground">
-          {selectedAnswer ? "Time’s up. Your answer is locked." : "Time’s up. This question will count as skipped."}
-        </p>
-      )}
-      {/* Actions */}
-      <div className="session-actions">
-        {/* Previous button */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={prevQuestion}
-          disabled={isFirstQuestion}
-          className="cursor-pointer h-11 px-4 text-sm disabled:opacity-30 gap-1.5"
-          aria-label="Previous question"
-        >
-          <ArrowLeft className="h-3 w-3" />
-          Previous
-          <kbd className="hidden sm:inline-flex ml-1 items-center justify-center rounded border border-border bg-muted/50 px-1 font-sans text-[10px] font-medium text-muted-foreground shadow-sm">Left</kbd>
-        </Button>
-
-        {/* Right side: hint + next/submit */}
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={nextQuestion}
-            disabled={!canContinue}
-            size="sm"
-            className="cursor-pointer h-11 px-4 text-sm disabled:opacity-40 gap-1.5"
-            aria-label={isLastQuestion ? "Submit assessment" : "Next question"}
-          >
-            {isLastQuestion
-              ? "Submit Assessment"
-              : "Next Question"}
-            <ArrowRight className="h-3 w-3" />
-            {!isLastQuestion && (
-              <kbd className="hidden sm:inline-flex ml-1 items-center justify-center rounded border border-primary-foreground/20 bg-primary-foreground/10 px-1 font-sans text-[10px] font-medium text-primary-foreground/80 shadow-sm">Right</kbd>
-            )}
-          </Button>
-        </div>
-      </div>
-      </div>
-    </div>
-  );
+  return <StudyPlayer uid={uid} session={session} update={setSession} finish={finish}/>;
 }
 
-function QuizErrorState({ onRetry }: { onRetry: () => void }) {
-  const router = useRouter();
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="max-w-md mx-auto text-center py-16"
-    >
-      <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-8 text-center">
-        <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-3" />
-        <h2 className="text-base font-semibold text-foreground mb-1 font-heading">Quiz player crashed</h2>
-        <p className="text-sm text-muted-foreground mb-5">
-          Something unexpected happened while rendering this assessment.
-        </p>
-        <div className="flex justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.push("/quiz/stream")}
-            className="cursor-pointer h-8 text-xs"
-          >
-            Change Topics
-          </Button>
-          <Button
-            onClick={onRetry}
-            size="sm"
-            className="cursor-pointer h-8 text-xs"
-          >
-            Retry
-          </Button>
-        </div>
-      </div>
-    </motion.div>
-  );
+function QuizPage() {
+  const {user} = useAuth();
+  const query = useSearchParams().toString();
+  return user ? <PlayQuizEngine key={query} uid={user.uid} query={query}/> : null;
 }
 
 export default function PlayQuizPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex justify-center items-center h-[50vh]">
-          <Loader2 className="h-8 w-8 text-primary animate-spin" />
-        </div>
-      }
-    >
-      <ErrorBoundary fallback={({ reset }) => <QuizErrorState onRetry={reset} />}>
-        <PlayQuizEngine />
-      </ErrorBoundary>
-    </Suspense>
-  );
+  return <Suspense fallback={<p role="status">Loading quiz…</p>}>
+    <ErrorBoundary fallback={({reset}) => <section className="learner-panel status-panel">
+      <h1 className="panel-heading">Couldn’t display this quiz</h1>
+      <button className="study-button" onClick={reset}>Try again</button>
+      <Link href="/dashboard" className="study-link">Back to dashboard</Link>
+    </section>}>
+      <QuizPage/>
+    </ErrorBoundary>
+  </Suspense>;
 }

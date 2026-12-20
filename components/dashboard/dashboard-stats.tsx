@@ -11,10 +11,9 @@ interface DashboardStatsProps {
     currentStreak: number;
     rank: number | null;
   };
-  weeklyEvolution: number;
 }
 
-export function DashboardStats({ stats, weeklyEvolution }: DashboardStatsProps) {
+export function DashboardStats({ stats }: DashboardStatsProps) {
   const cards = [
     {
       title: "Quizzes Completed",
@@ -23,7 +22,6 @@ export function DashboardStats({ stats, weeklyEvolution }: DashboardStatsProps) 
     },
     {
       title: "Average Score",
-      trend: weeklyEvolution !== 0 ? { value: weeklyEvolution, isPositive: weeklyEvolution >= 0 } : undefined,
       value: `${stats.averageScore}%`,
       icon: Target as unknown as LucideIcon,
     },

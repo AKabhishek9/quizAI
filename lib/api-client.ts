@@ -54,7 +54,7 @@ export async function request<T>(
 
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new Error(
-        "Quiz generation is taking longer than expected. The AI model may be busy — please try again in a moment."
+        "The request timed out. Check your connection and try again."
       );
     }
     throw err;
@@ -92,6 +92,7 @@ export async function getQuizJobStatus(jobId: string): Promise<JobStatusResponse
 
 
 export interface ApiSubmitPayload {
+  sessionId?: string;
   answers: {
     questionId: string;
     selectedOption: number;
@@ -168,14 +169,15 @@ export async function generateQuiz(
   stream: string,
   topics: string[],
   difficulty: number = 3,
-  useFallback: boolean = false
+  useFallback: boolean = false,
+  count = 10
 ): Promise<ApiQuizResponse> {
   // AI generation can be slow on free models — allow up to 90 seconds
   return request<ApiQuizResponse>(
     "/get-quiz",
     {
       method: "POST",
-      body: JSON.stringify({ stream, topics, difficulty, useFallback }),
+      body: JSON.stringify({ stream, topics, difficulty, useFallback, count }),
       cache: "no-store",
     },
     90_000 // 90s timeout for AI quiz generation

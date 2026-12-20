@@ -31,10 +31,12 @@ export interface DynamicQuizRequest {
   stream: string;
   topics: string[];
   difficulty?: number;
+  count?: number;
   useFallback?: boolean;
 }
 
 export interface SubmitPayload {
+  sessionId?: string;
   userId: string;
   answers: {
     questionId: string;

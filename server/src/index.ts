@@ -12,6 +12,8 @@ import "./services/aiQueue.js";
 
 import { connectDB } from "./config/db.js";
 import quizRoutes from "./routes/quiz.routes.js";
+import { requireAuth } from "./middleware/auth.middleware.js";
+import studyRoutes from "./routes/study.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
@@ -73,6 +75,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api", quizRoutes);
 app.use("/api", userRoutes);
+app.use("/api/study", requireAuth, studyRoutes);
 
 // Error handler (must be last)
 app.use(errorHandler);
