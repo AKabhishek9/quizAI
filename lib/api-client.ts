@@ -1,3 +1,4 @@
+import type { AttemptReport } from "./quiz-report";
 import type { Auth } from "firebase/auth";
 import type { Quiz, QuizAttempt, UserProfile, UserStats } from "./types";
 // ──────────────────────────────────────────────
@@ -92,6 +93,8 @@ export async function getQuizJobStatus(jobId: string): Promise<JobStatusResponse
 
 
 export interface ApiSubmitPayload {
+  activeMs?: number;
+  mode?: string;
   sessionId?: string;
   answers: {
     questionId: string;
@@ -116,6 +119,7 @@ export interface ApiSubmitResponse {
 
 /** Response from daily quiz submission */
 export interface DailySubmitResponse {
+  attemptId: string;
   score: number;
   total: number;
   correct: number;
@@ -214,8 +218,14 @@ export async function getUserDashboard(): Promise<{
   }>("/user/dashboard");
 }
 
-export async function getQuizAttemptById(id: string): Promise<Record<string, unknown> | null> {
-  return request<Record<string, unknown> | null>(`/quiz-attempt/${id}`);
+export function getQuizAttemptById(id: string) {
+  return request<AttemptReport>(`/quiz-attempt/${encodeURIComponent(id)}`);
+}
+
+export function saveReviewNote(id: string, questionId: string, note: string) {
+  return request<{ note: string }>(`/quiz-attempt/${encodeURIComponent(id)}/note`, {
+    method: "PUT", body: JSON.stringify({ questionId, note }),
+  });
 }
 
 export interface Page<T> {
@@ -276,10 +286,10 @@ export async function getDailyQuiz(id: string): Promise<DailyQuizDetail> {
 export const submitDailyQuizSolution = submitDailyQuiz;
 
 /** Submit daily quiz result and update streak */
-export async function submitDailyQuiz(id: string, answers: { questionId: string; selectedOption: number }[]): Promise<DailySubmitResponse> {
+export async function submitDailyQuiz(id: string, answers: { questionId: string; selectedOption: number }[], activeMs?: number): Promise<DailySubmitResponse> {
   return request<DailySubmitResponse>(`/daily/${id}/submit`, {
     method: "POST",
-    body: JSON.stringify({ answers }),
+    body: JSON.stringify({ answers, activeMs }),
   });
 }
 

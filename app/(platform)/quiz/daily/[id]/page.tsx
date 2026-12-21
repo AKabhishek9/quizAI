@@ -3,13 +3,12 @@
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, RotateCcw, Trophy, Flame } from "lucide-react";
+import { useActiveTime } from "@/hooks/use-active-time";
+import { Report } from "@/components/results/report";
+import type { AttemptReport } from "@/lib/quiz-report";
 import { Button } from "@/components/ui/button";
-import { QuizOption } from "@/components/quiz/quiz-option";
 import { QuizIdleState } from "@/components/quiz/quiz-idle-state";
 import { QuizPlayingState } from "@/components/quiz/quiz-playing-state";
-import { QuizCompletedState } from "@/components/quiz/quiz-completed-state";
-import { LevelUpToast } from "@/components/shared/level-up-toast";
 import { useQuiz } from "@/hooks/use-quiz";
 import { useTimer } from "@/hooks/use-timer";
 import { getDailyQuizById, submitDailyQuizSolution } from "@/lib/api-client";
@@ -27,7 +26,8 @@ export default function DailyQuizPlayPage({
   const [quiz, setQuiz] = useState<DailyQuiz | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [streakUpdated, setStreakUpdated] = useState(false);
+  const [replay, setReplay] = useState<AttemptReport>();
+  const [submitted, setSubmitted] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const client = useQueryClient();
   const [saveError, setSaveError] = useState("");
@@ -43,7 +43,6 @@ export default function DailyQuizPlayPage({
     selectAnswer,
     submitAnswer,
     nextQuestion,
-    getResults,
     answers,
   } = useQuiz(quiz as any); // Type cast for reuse
 
@@ -61,7 +60,7 @@ export default function DailyQuizPlayPage({
     }
   });
 
-  const [streakInfo, setStreakInfo] = useState<{ currentStreak: number; bestStreak: number } | null>(null);
+  const activeTime = useActiveTime(state === "playing");
 
 
   useEffect(() => {
@@ -85,6 +84,7 @@ export default function DailyQuizPlayPage({
             })),
             correctOptionId: q.answer.toString(),
             explanation: q.explanation || `The correct answer is ${String.fromCharCode(65 + parseInt(q.answer))}.`,
+            concept: q.concept, difficulty: q.difficulty,
             topic: q.topic || data.category
           })),
           questionCount: data.questions.length,
@@ -114,12 +114,9 @@ export default function DailyQuizPlayPage({
     if (showFeedback) pauseTimer();
   }, [showFeedback, pauseTimer]);
 
-  const [showLevelUp, setShowLevelUp] = useState(false);
-  const [levelInfo, setLevelInfo] = useState({ newLevel: 1, xpGained: 0 });
-
   // Handle submission when quiz ends
   useEffect(() => {
-    if (state === "completed" && !streakUpdated && quiz) {
+    if (state === "completed" && !submitted && quiz) {
       const formattedAnswers = quiz.questions.map(({ id: questionId }) => ({
         questionId,
         selectedOption: Number(answers[questionId] ?? -1),
@@ -129,31 +126,28 @@ export default function DailyQuizPlayPage({
         setSaveError("");
         setIsSubmitting(true);
         try {
-          const response = await submitDailyQuizSolution(id, formattedAnswers);
-          setStreakUpdated(true);
+          const activeMs = activeTime();
+          const response = await submitDailyQuizSolution(id, formattedAnswers, activeMs);
+          setSubmitted(true);
           for (const key of ["dashboard", "history", "leaderboard"]) {
             void client.invalidateQueries({ queryKey: [key] });
           }
-          setStreakInfo(response.streak);
-          
-          if (response.streak?.didLevelUp) {
-            setLevelInfo({ 
-              newLevel: response.streak.currentLevel, 
-              xpGained: response.streak.xpGained 
-            });
-            setShowLevelUp(true);
-          } else {
-            toast.success(
-              response.streak?.xpGained === 0
-                ? "Practice complete. Your first score and XP are unchanged."
-                : response.streak
-                ? `Daily quest complete! Day ${response.streak.currentStreak} streak, +${response.streak.xpGained} XP`
-                : "Daily quest complete!",
-              {
-                icon: <Flame className="h-4 w-4 text-warning" />,
-              }
-            );
+          if (response.streak?.xpGained) {
+            router.replace("/result/" + response.attemptId);
+            return;
           }
+          // A replay is an unranked practice run. Keep the first attempt intact.
+          setReplay({
+            _id: response.attemptId, stream: "Daily Quest", replay: true, topics: [id],
+            createdAt: new Date().toISOString(), score: response.score, totalQuestions: response.total,
+            activeMs, mode: "daily", answers: quiz.questions.map((q, i) => ({
+              questionId: q.id, selectedOption: formattedAnswers[i].selectedOption,
+              isCorrect: response.results[i].isCorrect,
+              question: { question: q.text, answer: response.results[i].correctAnswer,
+                explanation: q.explanation, options: q.options.map(o => o.text),
+                concept: q.concept, topic: q.topic, difficulty: q.difficulty },
+            })),
+          });
         } catch (error) {
           setSaveError(error instanceof Error ? error.message : "Couldn’t save your score.");
         } finally {
@@ -162,7 +156,7 @@ export default function DailyQuizPlayPage({
       };
       submit();
     }
-  }, [state, streakUpdated, quiz, id, answers, client, saveAttempt]);
+  }, [state, submitted, quiz, id, answers, client, saveAttempt, activeTime, router]);
 
   if (loading) {
     return (
@@ -230,7 +224,7 @@ export default function DailyQuizPlayPage({
 
   /* ── Completed ── */
   if (state === "completed") {
-    if (!streakUpdated) {
+    if (!replay) {
       return (
         <section className="learner-panel status-panel">
           {saveError ? (
@@ -243,22 +237,7 @@ export default function DailyQuizPlayPage({
         </section>
       );
     }
-    const results = getResults();
-    return (
-      <QuizCompletedState
-        isDaily={true}
-        accuracy={results.score}
-        correctCount={results.correctAnswers}
-        questionCount={quiz.questions.length}
-        xpAwarded={levelInfo.xpGained}
-        newLevel={levelInfo.newLevel}
-        showLevelToast={showLevelUp}
-        setShowLevelToast={setShowLevelUp}
-        streakInfo={streakInfo}
-        themeClass={currentTheme}
-        themeName={quiz.theme}
-      />
-    );
+    return <Report attempt={replay}/>;
   }
 
   /* ── Playing ── */

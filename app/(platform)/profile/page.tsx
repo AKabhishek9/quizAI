@@ -88,7 +88,7 @@ export default function ProfilePage() {
           {/* Avatar with level badge */}
           <div className="profile-avatar relative">
             <Avatar className="size-20 border-2 border-white/60">
-              <AvatarFallback className="bg-[#edcd93] text-[#413013] font-serif text-3xl">
+              <AvatarFallback className="bg-[#edcd93] text-[#413013] font-heading font-extrabold text-3xl">
                 {displayName.split(/\s+/).slice(0, 2).map(n => n[0]).join("")}
               </AvatarFallback>
             </Avatar>
@@ -230,11 +230,11 @@ export default function ProfilePage() {
             <table className="w-full history-table text-left">
               <thead>
                 <tr className="border-b border-border bg-muted/20">
-                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Quiz</th>
-                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Score</th>
-                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Difficulty</th>
-                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Topics</th>
-                  <th className="px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Date</th>
+                  <th className="px-6 py-3 text-sm font-semibold text-muted-foreground">Quiz</th>
+                  <th className="px-6 py-3 text-sm font-semibold text-muted-foreground">Score</th>
+                  <th className="px-6 py-3 text-sm font-semibold text-muted-foreground">Difficulty</th>
+                  <th className="px-6 py-3 text-sm font-semibold text-muted-foreground">Topics</th>
+                  <th className="px-6 py-3 text-sm font-semibold text-muted-foreground">Date</th>
                 </tr>
               </thead>
               <tbody>

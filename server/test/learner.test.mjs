@@ -13,7 +13,8 @@ import { QuestionModel as Questions } from "../dist/models/Question.js";
 import { DailyQuizService } from "../dist/services/daily-quiz.service.js";
 import { getQuizAttemptById, submitQuiz } from "../dist/services/quiz.service.js";
 import { getUserDashboard, getHistory, getLeaderboard } from "../dist/controllers/user.controller.js";
-import { SubmitQuizSchema, DailySubmitSchema } from "../dist/middleware/validate.js";
+import { saveReviewNote } from "../dist/controllers/quiz.controller.js";
+import { SubmitQuizSchema, DailySubmitSchema, ReviewNoteSchema } from "../dist/middleware/validate.js";
 
 async function read(handler, uid, query = {}) {
   let data;
@@ -130,6 +131,42 @@ test("learner data", async t => {
     assert.deepEqual([final.score, final.opponent], [1,0]);
   });
 
+  await t.test("results keep question details, timing, comparisons, level changes and private notes", async () => {
+    const userId = "review";
+    await Users.create({ userId, xp: 850, currentLevel: 9 });
+    const doc = await Questions.create({ ...q, topic:"Fractions", difficulty: 5 });
+    const id = String(doc._id);
+    const make = selectedOption => submitQuiz({ userId, ...SubmitQuizSchema.parse({
+      mode: "exam", activeMs: 38500, answers: [{ questionId: id, selectedOption }],
+    }) });
+    const first = await make(-1);
+    const early = await getQuizAttemptById(first.attemptId, userId);
+    assert.equal(early.previous, null);
+    assert.deepEqual(early.badges, ["First Steps"]);
+    assert.equal(early.activeMs, 38500);
+    assert.equal(early.mode, "exam");
+    await Attempts.create({ ...base, userId });
+    const second = await make(0);
+    await Questions.deleteOne({ _id: doc._id });
+    const report = await getQuizAttemptById(second.attemptId, userId);
+    assert.equal(report.answers[0].question.difficulty, 5);
+    assert.equal(report.answers[0].question.explanation, q.explanation);
+    assert.deepEqual(report.badges, ["Flawless","Mastery"]);
+    assert.equal(report.receipt.totalXp, 950);
+    assert.equal(report.previous.score, 0);
+    assert.equal(await getQuizAttemptById(second.attemptId, "someone-else"), null);
+    const update = (uid, note) => saveReviewNote({
+      user:{ uid }, params:{id:second.attemptId}, body:ReviewNoteSchema.parse({questionId:id,note}),
+    }, { json: () => {} });
+    await assert.rejects(update("other", "invalid"), /Answer not found/);
+    await update(userId, "  Check my denominators.  ");
+    assert.equal((await getQuizAttemptById(second.attemptId,userId)).answers[0].note, "Check my denominators.");
+    await update(userId, "");
+    assert.equal((await getQuizAttemptById(second.attemptId,userId)).answers[0].note, "");
+    assert.equal(ReviewNoteSchema.safeParse({ questionId:id, note:"a".repeat(2001) }).success, false);
+    assert.equal(SubmitQuizSchema.safeParse({ activeMs: -1, answers:[{questionId:id,selectedOption:0}] }).success,false);
+  });
+
   await t.test("concurrent daily submissions, practice, snapshots, rollover and second category", async () => {
     const create = category => Daily.create({ category, questions: [q], expiresAt: new Date(Date.now() + 600000) });
     const quiz = await create("maths");
@@ -137,7 +174,7 @@ test("learner data", async t => {
       { questionId: String(doc.questions[0]._id), selectedOption },
     ] }).answers;
     const userId = "daily";
-    const submit = () => DailyQuizService.submit(userId, "maths", answer(quiz, 0));
+    const submit = () => DailyQuizService.submit(userId, "maths", answer(quiz, 0), 45000);
     const results = await Promise.all(Array.from({ length: 8 }, submit));
     assert.equal(results.reduce((sum, r) => sum + r.streak.xpGained, 0), 50);
     const retry = await DailyQuizService.submit(userId, "maths", answer(quiz, -1));
@@ -151,6 +188,11 @@ test("learner data", async t => {
     await assert.rejects(submit, /changed/);
     const review = await getQuizAttemptById(attempt._id);
     assert.equal(review.answers[0].question.explanation, q.explanation);
+    assert.equal(review.answers[0].question.difficulty, 3);
+    assert.equal(review.activeMs, 45000);
+    assert.equal(review.receipt.xpAwarded, 50);
+    assert.equal(review._id, retry.attemptId);
+    assert.deepEqual(review.badges, ["First Steps", "Flawless"]);
     const tech = await create("tech");
     await DailyQuizService.submit(userId, "tech", answer(tech, 0));
     const user = await Users.findOne({ userId });

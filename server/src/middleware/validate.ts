@@ -49,8 +49,16 @@ export const GetQuizSchema = z.object({
   useFallback: z.boolean().optional(),
 });
 
+const activeMs = z.number().int().nonnegative().max(7 * 86400000).optional();
+export const ReviewNoteSchema = z.object({
+  questionId: z.string().regex(/^[a-f0-9]{24}$/),
+  note: z.string().trim().max(2000),
+});
+
 export const SubmitQuizSchema = z.object({
   sessionId: z.string().uuid().optional(),
+  activeMs,
+  mode: z.enum(["adaptive","practice","exam","revision","mock","speed","survival"]).optional(),
   answers: z
     .array(
       z.object({
@@ -67,6 +75,7 @@ export const AttemptIdParamSchema = z.object({
 });
 
 export const DailySubmitSchema = z.object({
+  activeMs,
   answers: z
     .array(
       z.object({

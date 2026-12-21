@@ -65,7 +65,7 @@ export function QuizCompletedState({
           <h1 className="question-title">Quest complete</h1>
           <div
             className={cn(
-              "font-serif tabular-nums text-6xl tracking-tight mb-1.5",
+              "font-heading font-black tabular-nums text-6xl tracking-tight mb-1.5",
               accuracy >= 80 ? "text-success" : accuracy >= 50 ? "text-warning" : "text-destructive"
             )}
           >
@@ -125,7 +125,7 @@ export function QuizCompletedState({
       <div className="question-sheet">
         <div
           className={cn(
-            "font-serif tabular-nums text-6xl tracking-tight mb-1",
+            "font-heading font-black tabular-nums text-6xl tracking-tight mb-1",
                 accuracy >= 80 ? "text-success" : accuracy >= 50 ? "text-warning" : "text-destructive"
           )}
         >

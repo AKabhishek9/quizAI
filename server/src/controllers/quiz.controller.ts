@@ -1,3 +1,4 @@
+import { QuizAttemptModel } from "../models/QuizAttempt.js";
 import { Request, Response, NextFunction } from "express";
 import { getDynamicQuiz, submitQuiz, getQuizAttemptById, getAllAvailableQuizzes } from "../services/quiz.service.js";
 import { DailyQuizService } from "../services/daily-quiz.service.js";
@@ -88,15 +89,10 @@ export const getQuizAttempt = async (
     const id = req.params.id as string;
     const userId = req.user!.uid;
 
-    const attempt = await getQuizAttemptById(id);
+    const attempt = await getQuizAttemptById(id, userId);
     
     if (!attempt) {
       throw new AppError("Quiz attempt not found", 404, "ATTEMPT_NOT_FOUND");
-    }
-
-    // Authorization: only the owner can view their attempt
-    if (attempt.userId !== userId) {
-      throw new AppError("Unauthorized access to this attempt", 403, "UNAUTHORIZED_ACCESS");
     }
 
     res.json({
@@ -108,6 +104,15 @@ export const getQuizAttempt = async (
   }
 };
 
+
+export const saveReviewNote = async (req: Request, res: Response) => {
+  const { note, questionId } = req.body;
+  const result = await QuizAttemptModel.updateOne({
+    _id: req.params.id, userId: req.user!.uid, "answers.questionId": questionId,
+  }, { $set: { "answers.$.note": note } });
+  if (!result.matchedCount) throw new AppError("Answer not found", 404, "NOT_FOUND");
+  res.json({ success: true, data: { note } });
+};
 
 // @route   GET /api/quiz/daily
 // @desc    Get today's daily quizzes
@@ -149,7 +154,7 @@ export const getDailyQuiz = async (req: Request, res: Response, next: NextFuncti
 // @access  Protected
 export const submitDailyQuiz = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await DailyQuizService.submit(req.user!.uid, String(req.params.id), req.body.answers);
+    const data = await DailyQuizService.submit(req.user!.uid, String(req.params.id), req.body.answers, req.body.activeMs);
     res.json({ success: true, data });
   } catch (error) {
     next(error);
@@ -219,4 +224,3 @@ export const getQuizJobStatus = async (
     next(error);
   }
 };
-

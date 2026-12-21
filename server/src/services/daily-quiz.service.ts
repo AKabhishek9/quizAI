@@ -222,7 +222,7 @@ export class DailyQuizService {
     };
   }
 
-  static async submit(userId: string, category: string, answers: { questionId: string; selectedOption: number }[]) {
+  static async submit(userId: string, category: string, answers: { questionId: string; selectedOption: number }[], activeMs?: number) {
     const now = new Date();
     const quiz = await DailyQuizModel.findOne({ category, expiresAt: { $gt: now } }).lean();
     if (!quiz?.questions.length) {
@@ -253,13 +253,22 @@ export class DailyQuizService {
       // Unique index and setOnInsert keep the first score even across concurrent submissions.
       await QuizAttemptModel.updateOne({ userId, dailyKey }, { $setOnInsert: {
         stream: "Daily Quest", topics: [category], score, totalQuestions: total,
-        difficulty: 3, answers: graded, createdAt: now,
+        difficulty: 3, answers: graded, createdAt: now, mode: "daily", activeMs,
       } }, { upsert: true });
     }
 
     const amount = total >= 20 ? 100 : 50;
     const streak = await this.awardOnce(userId, category, now, previous ? 0 : amount);
+    const saved = previous ?? await QuizAttemptModel.findOne({ userId, dailyKey }).select("_id").lean().orFail();
+    if (streak.xpGained) {
+      await QuizAttemptModel.updateOne({ _id: saved._id }, { $set: { receipt: {
+        xpAwarded: streak.xpGained, newLevel: streak.currentLevel, totalXp: streak.totalXp,
+        levelChange: streak.levelChange, firstWeek: streak.firstWeek,
+        streak: streak.currentStreak, bestStreak: streak.bestStreak,
+      } } });
+    }
     return {
+      attemptId: String(saved._id),
       score, correct, total, streak,
       results: graded.map(a => ({
         question: a.snapshot.question, isCorrect: a.isCorrect,
@@ -300,6 +309,8 @@ export class DailyQuizService {
       currentStreak: user.currentStreak, bestStreak: user.bestStreak,
       isNewStreak: !!before && before.lastActiveDate !== day,
       xpGained: before ? amount : 0, totalXp: user.xp, currentLevel: user.currentLevel,
+      firstWeek: !!before && before.bestStreak < 7 && user.bestStreak >= 7,
+      levelChange: before ? Math.floor((before.xp + amount) / 100) + 1 - before.currentLevel : 0,
       didLevelUp: !!before && Math.floor((before.xp + amount) / 100) + 1 > before.currentLevel,
     };
   }

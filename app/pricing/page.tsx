@@ -4,7 +4,7 @@ import { publicPageMetadata } from "@/lib/public-page-metadata";
 import { Check } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = publicPageMetadata("/pricing", "Quiz Plans and Pricing | QuizAI", "Practice with QuizAI Basic for free and preview the planned Pro tools for analytics and PDF exports.");
+export const metadata = publicPageMetadata("/pricing", "Quiz Plans and Pricing | QuizAI", "Practice with QuizAI Basic for free, review answers and download PDF performance reports. Preview planned Pro tools.");
 
 export default function PricingPage() {
   return (
@@ -33,7 +33,7 @@ export default function PricingPage() {
               <ul className="space-y-3 mb-8 flex-1">
                 {[
                   "AI-generated practice quizzes",
-                  "Basic performance tracking",
+                  "Performance reports and PDF downloads",
                   "Custom topics and difficulty levels",
                   "Community leaderboard access"
                 ].map((feature, i) => (
@@ -59,7 +59,6 @@ export default function PricingPage() {
               <ul className="space-y-3 mb-8 flex-1">
                 {[
                   "Advanced analytics & insights",
-                  "Export results to PDF",
                   "Priority support"
                 ].map((feature, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm text-foreground">

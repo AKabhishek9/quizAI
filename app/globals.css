@@ -44,7 +44,8 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-heading: "Manrope", sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-nunito), var(--font-inter), system-ui, sans-serif;
 
   --color-primary-hover: var(--primary-hover);
 

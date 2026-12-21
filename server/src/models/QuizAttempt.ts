@@ -11,15 +11,18 @@ const quizAttemptSchema = new Schema(
     dailyKey: String,
     sessionId: String,
     receipt: Schema.Types.Mixed,
+    activeMs: { type: Number, min: 0 },
+    mode: String,
     answers: {
       type: [
         {
           questionId: { type: Schema.Types.ObjectId, ref: "Question", required: true },
           selectedOption: { type: Number, required: true, min: -1 }, // -1 means skipped
+          note: { type: String, maxlength: 2000 },
           snapshot: {
             type: new Schema({
               question: String, options: [String], answer: Number,
-              explanation: String, concept: String, topic: String,
+              explanation: String, concept: String, topic: String, difficulty: Number, stream: String,
             }, { _id: false }),
             default: undefined,
           },

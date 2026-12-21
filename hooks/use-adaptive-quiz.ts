@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { generateQuiz, getQuizJobStatus, request, submitQuizAnswers, type ApiQuestion, type ApiSubmitResponse } from "@/lib/api-client";
+import { newQuestions } from "@/lib/quiz-report";
+import { getQuizAttemptById, generateQuiz, getQuizJobStatus, request, submitQuizAnswers, type ApiQuestion, type ApiSubmitResponse } from "@/lib/api-client";
 import { drafts, modes, saveDraft, type Draft, type Mode } from "@/lib/study";
 
 export function newSession(questions: ApiQuestion[], mode: Mode, topics: string[], stream: string, timer: number): Draft {
@@ -50,6 +51,12 @@ async function prepare(uid: string, params: URLSearchParams) {
     }
   }
   if (!questions?.length) throw new Error("No questions available yet. Try again or choose another topic.");
+  const source = params.get("source");
+  if (source) {
+    const original = await getQuizAttemptById(source);
+    questions = newQuestions(questions, original.answers);
+    if (!questions.length) throw new Error("No fresh questions were available on these concepts. Try another topic or retry later.");
+  }
   if (mode === "mock" && questions.length < count) throw new Error("There aren’t enough questions for a full mock test. Try another topic.");
   return newSession(questions.slice(0, count), mode, topics, stream, timer);
 }
@@ -102,7 +109,7 @@ export function useAdaptiveQuiz(uid: string, query: string) {
     try {
       const questions = draft.mode === "survival" ? draft.questions.slice(0, draft.index + 1) : draft.questions;
       const response = await submitQuizAnswers({
-        sessionId: draft.id,
+        sessionId: draft.id, activeMs: draft.activeMs, mode: draft.mode,
         answers: questions.map((q, i) => ({ questionId: q._id, selectedOption: draft.choices[i] })),
       });
       saveDraft(uid, final, true);

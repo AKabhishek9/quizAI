@@ -258,19 +258,20 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
     return {
       questionId: new mongoose.Types.ObjectId(ans.questionId),
       selectedOption: ans.selectedOption,
+      snapshot: q,
       isCorrect: q ? q.answer === ans.selectedOption : false
     };
   });
 
   const receipt = {
     score: correct, total, accuracy: Math.round(accuracy * 100),
-    levelChange, newLevel: user.currentLevel, xpAwarded,
+    levelChange, newLevel: user.currentLevel, xpAwarded, totalXp: user.xp,
     conceptBreakdown: Array.from(conceptTally.entries()).map(([concept, t]) => ({ concept, ...t })),
   };
   let attempt;
   try {
     attempt = await QuizAttemptModel.create({
-      userId, sessionId, receipt, stream: streamTitle,
+      userId, sessionId, receipt, stream: streamTitle, activeMs: payload.activeMs, mode: payload.mode,
       topics: uniqueTopics.length > 0 ? uniqueTopics : ["General"],
       score: receipt.accuracy, totalQuestions: total,
       difficulty: Math.round(questions.reduce((sum, q) => sum + q.difficulty, 0) / questions.length),
@@ -292,8 +293,8 @@ export async function submitQuiz(payload: SubmitPayload): Promise<SubmitResponse
   return { ...receipt, attemptId: String(attempt._id) };
 }
 
-export async function getQuizAttemptById(attemptId: string) {
-  const attempt = await QuizAttemptModel.findById(attemptId).lean();
+export async function getQuizAttemptById(attemptId: string, ownerId?: string) {
+  const attempt = await QuizAttemptModel.findOne({ _id: attemptId, ...(ownerId ? { userId: ownerId } : {}) }).lean();
   if (!attempt) return null;
 
   // Older daily attempts can still use a live daily set or a library fallback.
@@ -305,10 +306,33 @@ export async function getQuizAttemptById(attemptId: string) {
   const questionMap = new Map([...questions, ...daily.flatMap(d => d.questions)]
     .map(q => [String(q._id), q]));
 
-  // Combine attempt data with full question details
+  const earlier = {
+    userId: attempt.userId,
+    $or: [
+      { createdAt: { $lt: attempt.createdAt } },
+      { createdAt: attempt.createdAt, _id: { $lt: attempt._id } },
+    ],
+  };
+  const [previous, first, previousPerfect] = await Promise.all([
+    QuizAttemptModel.findOne({
+      ...earlier,
+      stream: attempt.stream === "Daily Quest" ? "Daily Quest" : { $ne: "Daily Quest" },
+      topics: { $all: attempt.topics, $size: attempt.topics.length },
+    }).sort({ createdAt: -1, _id: -1 }).select("score createdAt").lean(),
+    QuizAttemptModel.exists(earlier),
+    attempt.score === 100 ? QuizAttemptModel.exists({ ...earlier, score: 100 }) : null,
+  ]);
+  const receipt = attempt.receipt;
+  const badges: string[] = [];
+  if (!first) badges.push("First Steps");
+  if (attempt.score === 100 && !previousPerfect) badges.push("Flawless");
+  if (receipt?.newLevel >= 10 && receipt.newLevel - receipt.levelChange < 10) badges.push("Mastery");
+  if (receipt?.firstWeek) badges.push("Week Warrior");
+
   return {
     ...attempt,
     _id: String(attempt._id),
+    previous: previous ?? null, badges,
     answers: (attempt.answers || []).map(a => {
       const { snapshot, ...answer } = a;
       const q = snapshot ?? questionMap.get(String(a.questionId));
@@ -321,6 +345,8 @@ export async function getQuizAttemptById(attemptId: string) {
           concept: q.concept,
           topic: q.topic,
           explanation: q.explanation,
+          difficulty: q.difficulty,
+          stream: "stream" in q ? q.stream : undefined,
         } : null
       };
     })

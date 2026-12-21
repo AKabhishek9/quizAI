@@ -4,6 +4,7 @@ import {
   getQuiz, 
   submitQuizHandler, 
   getQuizAttempt,
+  saveReviewNote,
   getDailyQuizzes,
   getDailyQuiz,
   submitDailyQuiz,
@@ -19,6 +20,7 @@ import {
   SubmitQuizSchema,
   AttemptIdParamSchema,
   DailySubmitSchema,
+  ReviewNoteSchema,
 } from "../middleware/validate.js";
 import { aiLimiter } from "../middleware/rateLimit.middleware.js";
 
@@ -42,6 +44,7 @@ const perUserQuizLimiter = rateLimit({
 router.post("/get-quiz", requireAuth, perUserQuizLimiter, aiLimiter, validateBody(GetQuizSchema), getQuiz);
 router.post("/submit-quiz", requireAuth, validateBody(SubmitQuizSchema), submitQuizHandler);
 router.get("/quiz-attempt/:id", requireAuth, validateParams(AttemptIdParamSchema), getQuizAttempt);
+router.put("/quiz-attempt/:id/note", requireAuth, validateParams(AttemptIdParamSchema), validateBody(ReviewNoteSchema), saveReviewNote);
 router.get("/quiz-job/:id", requireAuth, getQuizJobStatus);
 
 // Daily Quiz Routes — IMPORTANT: static routes MUST come before dynamic `:id` routes

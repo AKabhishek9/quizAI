@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useActiveTime } from "@/hooks/use-active-time";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Bookmark, Check, CircleAlert, Clock3, Flag, Maximize, Minimize, Save, Strikethrough, Type, Volume2, VolumeX, X } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ interface PlayerProps {
 
 export function StudyPlayer({ uid, session: d, update, finish, opponentDone }: PlayerProps) {
   const router = useRouter();
+  const activeTime = useActiveTime(!d.pending, d.activeMs);
   const root = useRef<HTMLDivElement>(null);
   const audio = useRef<AudioContext | null>(null);
   const [focused, setFocused] = useState(false);
@@ -77,9 +79,9 @@ export function StudyPlayer({ uid, session: d, update, finish, opponentDone }: P
   useEffect(() => {
     if (expired && !d.seconds && !d.pending) {
       if (document.fullscreenElement) void document.exitFullscreen();
-      finish(d);
+      finish({ ...d, activeMs: activeTime() });
     }
-  }, [expired, d, finish]);
+  }, [expired, d, finish, activeTime]);
 
   useEffect(() => {
     const onFullscreen = () => setFocused(!!document.fullscreenElement);
@@ -90,7 +92,7 @@ export function StudyPlayer({ uid, session: d, update, finish, opponentDone }: P
     };
   }, []);
 
-  function patch(values: Partial<Draft>) { update({ ...d, ...values, savedAt: Date.now() }); }
+  function patch(values: Partial<Draft>) { update({ ...d, ...values, savedAt: Date.now(), activeMs: activeTime() }); }
   function beep() {
     if (!sound || !audio.current) return;
     const ctx = audio.current;
@@ -179,7 +181,7 @@ export function StudyPlayer({ uid, session: d, update, finish, opponentDone }: P
     <header className="play-header">
       {duel ? <span className="study-link">{opponentDone ? "Opponent finished" : "Live round"}</span> :
         <button disabled={checking} onClick={() => {
-          if (!saveDraft(uid, d)) { toast.error("Can’t save to this device. Keep the quiz open."); return; }
+          if (!saveDraft(uid, { ...d, activeMs: activeTime() })) { toast.error("Can’t save to this device. Keep the quiz open."); return; }
           if (document.fullscreenElement) void document.exitFullscreen();
           router.push("/dashboard");
         }}><Save size={17}/> Save & exit</button>}
@@ -270,7 +272,7 @@ export function StudyPlayer({ uid, session: d, update, finish, opponentDone }: P
           <p className="text-sm text-muted-foreground">Skipped questions count toward your total. You can’t change your answers after submitting.</p>
           <div className="flex justify-between gap-3">
             <button className="study-link" onClick={() => setDialog(null)}>Go back</button>
-            <button className="study-button" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); setDialog(null); finish(d); }}>Submit assessment</button>
+            <button className="study-button" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); setDialog(null); finish({ ...d, activeMs: activeTime() }); }}>Submit assessment</button>
           </div>
         </>}
       </DialogContent>

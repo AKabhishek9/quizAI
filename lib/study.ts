@@ -32,6 +32,7 @@ export type Draft = {
   remaining: number[];
   deadline: number;
   savedAt: number;
+  activeMs?: number;
   pending?: boolean;
 };
 export type Saved = Pick<ApiQuestion, "_id" | "question" | "topic" | "options">;

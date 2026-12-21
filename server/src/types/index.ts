@@ -37,6 +37,8 @@ export interface DynamicQuizRequest {
 
 export interface SubmitPayload {
   sessionId?: string;
+  mode?: string;
+  activeMs?: number;
   userId: string;
   answers: {
     questionId: string;
